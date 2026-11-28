@@ -13,6 +13,23 @@ export function reconcilePurchaseCosts(db:DatabaseSync,key?:string,orderIds?:rea
  for(const row of catalog as {products:string}[]){try{for(const p of JSON.parse(row.products)){if(typeof p.stockId==='string'&&typeof p.sku==='string'&&p.sku){stocks.set(p.stockId,p.sku);if(typeof p.name==='string')remember(p.name,p.sku)}}}catch{}}
  const named=(name:string)=>{const skus=names.get(normalizeAtlasProductName(name));return skus?.size===1?bySku.get([...skus][0]):undefined};
  const valid=(n:unknown)=>Number.isSafeInteger(n)&&Number(n)>=1&&Number(n)<=1000;
+ // Older Atlas parcels retain the combined product label after item IDs are lost.
+ // Only use it when each component resolves uniquely and the quantities add up.
+ const legacyMixedTotal=(label:unknown,quantity:number)=>{
+  if(typeof label!=='string')return null;
+  const parts=label.trim().split(/\s+\+\s+/u);
+  if(parts.length<2)return null;
+  let units=0,total=0;
+  for(const part of parts){
+   const explicit=/^(.+?)\s+[x×]\s*(\d+)\s*$/iu.exec(part);
+   const amount=explicit?Number(explicit[2]):1;
+   const item=named(explicit?explicit[1]:part);
+   if(!item||!valid(amount))return null;
+   units+=amount;
+   total+=item.cost*amount;
+  }
+  return units===quantity?total:null;
+ };
  const orderFilter=orderIds?' AND id IN ('+orderIds.map(()=>'?').join(',')+')':'';
  const rows=db.prepare("SELECT id,payload,product_id AS productId,tracking,created_at AS createdAt FROM orders WHERE unit_cost_cents IS NULL AND purchase_total_cents IS NULL AND tracking IS NOT NULL AND atlas_state=17 AND status!='cancelled'"+orderFilter).all(...(orderIds??[])) as any[];
  const update=db.prepare('UPDATE orders SET product_id=?,unit_cost_cents=?,purchase_total_cents=?,updated_at=? WHERE id=? AND unit_cost_cents IS NULL AND purchase_total_cents IS NULL AND payload=? AND NOT EXISTS (SELECT 1 FROM order_edit_locks WHERE order_id=orders.id AND expires_at>?)');
@@ -28,6 +45,7 @@ export function reconcilePurchaseCosts(db:DatabaseSync,key?:string,orderIds?:rea
     // A stale ID or explicit unknown SKU must not fall back to a similar name.
     const pack=legacyPack(p.product);product=product??(p.atlasSku?bySku.get(p.atlasSku):row.productId?undefined:named(p.product)??(pack?named(pack.name):undefined));
     if(product){const units=p.quantity===1&&pack&&named(pack.name)?.sku===product.sku?pack.quantity:p.quantity;total=product.cost*units;unit=units===p.quantity?product.cost:null}
+    else if(!row.productId&&!p.atlasSku)total=legacyMixedTotal(p.product,p.quantity);
    }
   }
   if(total!==null&&Number.isSafeInteger(total)&&total>=0)updated+=Number(update.run(product?.id??null,unit,total,new Date().toISOString(),row.id,row.payload,Date.now()).changes);
