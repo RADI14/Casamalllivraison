@@ -18,7 +18,7 @@ export default function DashboardAtlasMetrics({data}:{data:Metrics|null}){
  const [metric,setMetric]=useState<'count'|'entered'>('count');
  const label=metric==='count'?deliveredLabel:enteredLabel;
  const color=metric==='count'?'var(--overview-delivered)':'var(--overview-entered)';
- const dailyGoal=100;
+ const dailyGoal=metric==='entered'?200:100;
  const stock=data?.inventory.stock,transit=data?.inventory.transit;
  const value=(row:Value|null|undefined)=>row?money(row.cents/100)+(row.missing?' *':''):'—';
  const total=stock&&transit?{cents:stock.cents+transit.cents,missing:stock.missing+transit.missing}:null;
