@@ -1,5 +1,6 @@
 import {createHash} from 'node:crypto';
 import {getSqlite} from './sqlite';
+import {recordStockSnapshot,sendStockAlerts,stockWhatsAppConfig} from './atlas-stock-alerts';
 import {AtlasReadError,atlasRead,normalizeStocks,type AtlasStock} from '../app/atlas-stock';
 type Snapshot={stocks:AtlasStock[];updatedAt:number;stale?:boolean};
 const pending=new Map<string,Promise<Snapshot>>(),retryAt=new Map<string,number>(),failures=new Map<string,number>();
@@ -13,7 +14,16 @@ export async function refreshedAtlasStocks(key:string,force=false):Promise<Snaps
  if((retryAt.get(scope)??0)>Date.now()){const snapshot=cached();if(snapshot)return snapshot;throw Error('Atlas stock refresh is temporarily paused.');}
  const job=(async()=>{
   try{
-   const stocks=normalizeStocks(await atlasRead(key,'/stocks')),updatedAt=Date.now();
+   const data=await atlasRead(key,'/stocks');
+   const stocks=normalizeStocks(data),updatedAt=Date.now();
+   if(key===process.env.ATLAS_API_KEY&&stockWhatsAppConfig()&&Array.isArray(data)){
+    const validIds=new Set(data.filter(row=>{
+     const quantity=row?.available;
+     return (typeof quantity==='number'||(typeof quantity==='string'&&quantity.trim()!==''))
+      &&Number.isSafeInteger(Number(quantity))&&Number(quantity)>=0;
+    }).map(row=>row.stockId));
+    recordStockSnapshot(db,scope,stocks.filter(stock=>validIds.has(stock.stockId)),updatedAt);
+   }
    db.prepare('INSERT INTO atlas_stock_snapshot(scope,stocks,updated_at) VALUES(?,?,?) ON CONFLICT(scope) DO UPDATE SET stocks=excluded.stocks,updated_at=excluded.updated_at').run(scope,JSON.stringify(stocks),updatedAt);
    // Reuse product identities for assignments, without exposing cached quantities there.
    const products=stocks.map(({stockId,sku,name})=>({stockId,sku,name}));
@@ -35,6 +45,13 @@ export function startAtlasStockWorker(){
  state.atlasStockWorkerStarted=true;
  const tick=async()=>{
   try{await refreshedAtlasStocks(process.env.ATLAS_API_KEY!)}catch(e){console.warn('[atlas-stock] Refresh failed:',/Atlas API \d+/.exec((e as Error).message)?.[0]??'connection or response error')}
+  const config=stockWhatsAppConfig();
+  if(config){
+   try{
+    const scope=createHash('sha256').update(process.env.ATLAS_API_KEY!).digest('hex');
+    await sendStockAlerts(getSqlite().connection,scope,config);
+   }catch{console.warn('[atlas-stock] WhatsApp queue could not be processed.')}
+  }
   setTimeout(()=>{void tick()},30000).unref();
  };
  setTimeout(()=>{void tick()},5000).unref();
