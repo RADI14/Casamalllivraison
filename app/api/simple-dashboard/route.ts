@@ -21,8 +21,9 @@ export async function GET(req:Request){
  }));
  const transit=inventoryValue(input.orders.filter(isOpenParcel).map(purchaseCost));
  const inventory={stock:snapshot?stock:null,stockAsOf:snapshot?.updatedAt,transit};
- const deliveryRates=productDeliveryRates(input.orders,input.products,snapshot?.stocks??[]);
- return Response.json({deliveryRates,...simpleDashboard(input,month,undefined,from&&to?{from,to}:undefined),inventory},{headers:{'Cache-Control':'private, no-store'}});
+ const dashboard=simpleDashboard(input,month,undefined,from&&to?{from,to}:undefined);
+ const deliveryRates=productDeliveryRates(input.orders,input.products,snapshot?.stocks??[],dashboard.tableMonth);
+ return Response.json({...dashboard,deliveryRates,inventory},{headers:{'Cache-Control':'private, no-store'}});
 }
 
 function inventoryValue(costs:(number|null)[]){

@@ -1,15 +1,16 @@
 import {normalizeAtlasProductName} from './atlas-order-sync.ts';
+import {moroccoDay} from './team-statistics.ts';
 import {legacyPack} from './upsell-commission.ts';
 
 type Product = {id:string;sku:string;name:string};
 type AtlasProduct = {stockId:string;sku:string;name:string};
 type Parcel = {
  tracking:string|null;status:string;atlasState:number|null;atlasStateName?:string|null;
- productId:string|null;payload:string;syncedAt?:string|null;updatedAt?:string|null;
+ productId:string|null;payload:string;createdAt:string;syncedAt?:string|null;updatedAt?:string|null;
 };
 type Tally = {id:string;name:string;delivered:number;failed:number;pending:number};
 
-export function productDeliveryRates(orders:Parcel[],products:Product[],stocks:AtlasProduct[]){
+export function productDeliveryRates(orders:Parcel[],products:Product[],stocks:AtlasProduct[],month:string){
  const byId=new Map(products.map(product=>[product.id,product]));
  const bySku=new Map(products.filter(product=>product.sku).map(product=>[product.sku,product]));
  const byStock=new Map(stocks.map(stock=>[stock.stockId,stock]));
@@ -33,6 +34,7 @@ export function productDeliveryRates(orders:Parcel[],products:Product[],stocks:A
 
  const rows=new Map<string,Tally>();
  for(const order of byTracking.values()){
+  if(moroccoDay(order.createdAt).slice(0,7)!==month)continue;
   const state=(order.atlasStateName??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
   const failed=/^(?:colis )?(?:retourn[eé]|refus[eé]|annul[eé])(?:e?s?)$|^(?:returned|refused|cancelled|canceled)$/.test(state)||order.status==='cancelled';
   const outcome=failed?'failed':order.atlasState===17?'delivered':'pending';

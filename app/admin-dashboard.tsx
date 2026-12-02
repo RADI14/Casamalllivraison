@@ -59,11 +59,11 @@ export default function AdminDashboard({connected,onSync,onFinance,onPaymentSave
   <h2>{L('Atlas et stock','Atlas and inventory','Atlas والستوك')}</h2>
   <div className="dashboard-atlas-summary"><AtlasReceivable/><DashboardAtlasMetrics data={data}/></div>
   <details className="overview-product-rates">
-   <summary>{L('Delivery % par produit','Delivery rate by product','نسبة التوصيل حسب المنتج')}</summary>
+   <summary>{L('Delivery % par produit','Delivery rate by product','نسبة التوصيل حسب المنتج')}{data?.tableMonth&&<> · {data.tableMonth}</>}</summary>
    {rates.length?<div className="overview-product-rates-scroll" tabIndex={0}
     role="region" aria-label={L('Delivery % par produit','Delivery rate by product','نسبة التوصيل حسب المنتج')}>
     <table>
-     <caption>{L('Codes Atlas livrés ÷ codes Atlas terminés · toutes périodes','Delivered Atlas codes ÷ completed Atlas codes · all time','أكواد Atlas المسلّمة ÷ الأكواد المنتهية · جميع الفترات')}</caption>
+     <caption>{L('Codes Atlas livrés ÷ codes Atlas terminés · mois de saisie','Delivered Atlas codes ÷ completed Atlas codes · by entry month','أكواد Atlas المسلّمة ÷ الأكواد المنتهية · حسب شهر تسجيل الطلب')}</caption>
      <thead><tr>
       <th scope="col">{L('Produit','Product','المنتج')}</th>
       <th scope="col">{L('Livrées','Delivered','تسلّمو')}</th>
@@ -81,7 +81,7 @@ export default function AdminDashboard({connected,onSync,onFinance,onPaymentSave
      })}</tbody>
     </table>
    </div>:<p>{loading?L('Chargement…','Loading…','جاري التحميل…'):
-    L('Aucun colis Atlas.','No Atlas parcels.','ما كاين حتى كولي Atlas.')}</p>}
+    L('Aucun colis Atlas ce mois.','No Atlas parcels this month.','ما كاين حتى كولي Atlas فهاد الشهر.')}</p>}
   </details>
  </section>
  <section className="overview-section">
