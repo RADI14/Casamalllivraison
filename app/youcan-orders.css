@@ -41,3 +41,5 @@
 .shell .main .website-workflow button.website-delete[data-restore=true]{background:#e8f8f0;color:#177154;border-color:#a5d9c4}
 [data-theme=dark] .shell .main .website-workflow button.website-delete{background:#452637;color:#ffabb8;border-color:#805065}
 [data-theme=dark] .shell .main .website-workflow button.website-delete[data-restore=true]{background:#1c3d33;color:#92e6bd;border-color:#3d7961}
+
+.website-auto-dispatch { display: flex; align-items: center; gap: .5rem; padding: .5rem 1.25rem; font-size: .875rem; }

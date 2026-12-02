@@ -32,6 +32,10 @@ export default function YoucanOrders({onPrepare,onSent,refreshKey}:{onPrepare:(r
  }
  const label=(r:any)=>websiteStatuses.find(([key])=>key===r.review_status)?.[language==='ar'?2:1]??'New';
  return <section className="orders-card website-workflow"><div className="card-top"><h2>{trash?L('Corbeille Website','سلة محذوفات الموقع'):L('Commandes Website','طلبات الموقع')} <span>{visible.length}</span></h2>{data?.isAdmin&&<button disabled={busy} onClick={()=>{setSelected([]);setFilter('all');setQuery('');setTrash(v=>!v);setData(null);setNotice('');setError('')}}>{trash?L('Retour aux commandes','رجوع للطلبات'):L('Corbeille','المحذوفات')}</button>}<button disabled={busy} onClick={load}>{L('Actualiser','تحديث')}</button></div>
+ {data?.isAdmin&&!trash&&<label className="website-auto-dispatch">
+  <input type="checkbox" checked={!!data.autoDispatch} disabled={busy} onChange={e=>void action({action:'auto_dispatch',enabled:e.target.checked})}/>
+  {L('Confirmer et envoyer automatiquement les nouvelles commandes complètes','أكد وصيفط أوتوماتيكياً الطلبات الجديدة اللي معلوماتها كاملة')}
+ </label>}
  <div className="tracking-filters website-toolbar">
  <input className="website-search" type="search" dir="auto" value={query} disabled={busy}
   aria-label={L('Rechercher une commande Website','قلب على طلب من الموقع')}

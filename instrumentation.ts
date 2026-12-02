@@ -6,5 +6,7 @@ export async function register(){
   startAtlasStockWorker();
   const {startYoucanCodBackfillWorker}=await import('./server/youcan-cod-backfill-worker');
   startYoucanCodBackfillWorker();
+  const {startWebsiteAutoDispatch}=await import('./server/website-auto-dispatch');
+  startWebsiteAutoDispatch();
  }
 }

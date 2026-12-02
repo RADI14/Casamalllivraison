@@ -11,12 +11,20 @@ const out=(b:any,status=200)=>Response.json(b,{status,headers:{'Cache-Control':'
 export async function GET(req:Request){const actor=await getActor();if(!actor)return out({error:'Connexion requise'},401);const trash=new URL(req.url).searchParams.get('view')==='trash';if(trash&&actor.role!=='admin')return out({error:'Accès administrateur requis'},403);const db=getSqlite().connection;reconcileWebsiteDuplicates(db,storeId());
  const rows=db.prepare('SELECT y.*,o.tracking,o.status AS order_status FROM youcan_orders y LEFT JOIN orders o ON o.id=y.local_order_id WHERE y.store_id=? AND y.duplicate_of IS NULL AND y.deleted_at IS '+(trash?'NOT NULL':'NULL')+(actor.role==='admin'?'':' AND y.assigned_email=?')+' ORDER BY y.received_at DESC LIMIT 500').all(...(actor.role==='admin'?[storeId()]:[storeId(),actor.email]));
  const c=db.prepare('SELECT connected_at,expires_at FROM youcan_connections WHERE store_id=?').get(storeId());
- return out({orders:rows.map(r=>{const {prepared_payload,...safe}=r;return {...safe,prepared:prepared_payload?localOrderPhones(JSON.parse(String(prepared_payload))):null,payload:localOrderPhones(JSON.parse(String(r.payload)))}}),configured:!!(secret()&&storeId()),connected:!!c&&Number(c.expires_at)>Date.now(),isAdmin:actor.role==='admin'});
+ return out({orders:rows.map(r=>{const {prepared_payload,...safe}=r;return {...safe,prepared:prepared_payload?localOrderPhones(JSON.parse(String(prepared_payload))):null,payload:localOrderPhones(JSON.parse(String(r.payload)))}}),configured:!!(secret()&&storeId()),connected:!!c&&Number(c.expires_at)>Date.now(),isAdmin:actor.role==='admin',autoDispatch:actor.role==='admin'&&!!db.prepare('SELECT 1 FROM website_auto_dispatch WHERE store_id=?').get(storeId())});
 }
 export async function POST(req:Request){const actor=await getActor();if(!actor)return out({error:'Connexion requise'},401);if(!sameOrigin(req))return out({error:'Origine refusée'},403);let b:any;try{b=await req.json()}catch{return out({error:'Requête invalide'},400)}const db=getSqlite().connection;
  try{
  reconcileWebsiteDuplicates(db,storeId());
- if(['subscribe','refresh','assign','delete','restore'].includes(b.action)&&actor.role!=='admin')return out({error:'Accès administrateur requis'},403);
+ if(['subscribe','refresh','assign','delete','restore','auto_dispatch'].includes(b.action)&&actor.role!=='admin')return out({error:'Accès administrateur requis'},403);
+ if(b.action==='auto_dispatch'){
+  if(typeof b.enabled!=='boolean')return out({error:'Réglage invalide'},400);
+  if(b.enabled){
+   if(!storeId()||!process.env.ATLAS_API_KEY||!process.env.OWNER_EMAIL||!db.prepare('SELECT 1 FROM youcan_connections WHERE store_id=? AND expires_at>?').get(storeId(),Date.now()))return out({error:'Connectez YouCan et Atlas avant d’activer l’envoi automatique.'},409);
+   db.prepare('INSERT OR IGNORE INTO website_auto_dispatch(store_id,enabled_since) VALUES(?,?)').run(storeId(),new Date().toISOString());
+  }else db.prepare('DELETE FROM website_auto_dispatch WHERE store_id=?').run(storeId());
+  return out({ok:true,enabled:b.enabled});
+ }
  if(b.action==='delete'||b.action==='restore'){
   if(!Array.isArray(b.ids)||!b.ids.length||b.ids.length>100||b.ids.some((id:any)=>typeof id!=='string'))return out({error:'Sélectionnez de 1 à 100 commandes.'},400);
   const ids=[...new Set<string>(b.ids)];let changed=0;db.exec('BEGIN IMMEDIATE');
