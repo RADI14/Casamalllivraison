@@ -4,6 +4,7 @@ import {RefreshCw,Truck,Package,Wallet,Users,TrendingUp,Plus} from 'lucide-react
 import {useI18n} from './i18n';
 import AtlasReceivable from './atlas-receivable';
 import DashboardAtlasMetrics from './dashboard-atlas-metrics';
+import type {productDeliveryRates} from './product-delivery-rates';
 import OrderCommissionPayment from './order-commission-payment';
 import {allTimePayableOrders} from './monthly-commission-payment';
 import MemberPresence from './team-presence';
@@ -13,7 +14,7 @@ import {rangePreset,shiftDay,shiftMonth} from './date-range-rules';
 import './simple-workspace.css';
 import './admin-dashboard.css';
 export default function AdminDashboard({connected,onSync,onFinance,onPaymentSaved}:{onPaymentSaved:()=>Promise<void>;onFinance:(section?:'profit'|'costs'|'ads'|'transport',entry?:{memberEmail:string;date:string})=>void;connected:boolean;onSync:()=>Promise<void>;onOpenAgent:(email:string)=>void;onTeam:()=>void}){
- const {language,money}=useI18n(),L=(fr:string,en:string,ar:string)=>language==='ar'?ar:language==='en'?en:fr;
+ const {language,locale,money}=useI18n(),L=(fr:string,en:string,ar:string)=>language==='ar'?ar:language==='en'?en:fr;
  const [preset,setPreset]=useState('custom'),[from,setFrom]=useState(()=>moroccoDay(new Date()).slice(0,7)+'-01'),[to,setTo]=useState(()=>shiftDay(shiftMonth(moroccoDay(new Date()).slice(0,7),1)+'-01',-1)),[data,setData]=useState<any>(null),[error,setError]=useState(''),[loading,setLoading]=useState(false),[syncing,setSyncing]=useState(false),[refresh,setRefresh]=useState(0),[paying,setPaying]=useState(''),[paymentRows,setPaymentRows]=useState<any[]|null>(null);const sequence=useRef(0);
  useEffect(()=>{const token=++sequence.current,controller=new AbortController();async function load(){if(document.visibilityState==='hidden')return;if(!from||!to||from>to){setData(null);setError(L('Choisissez une période valide.','Choose a valid date range.','اختار فترة صحيحة.'));return}setLoading(true);try{const r=await fetch('/api/simple-dashboard?'+new URLSearchParams({from,to}),{cache:'no-store',signal:controller.signal}),j:any=await r.json();if(!r.ok)throw Error(j.error);if(sequence.current===token){setData(j);setError('')}}catch(e){if(!controller.signal.aborted&&sequence.current===token){setData(null);setError((e as Error).message)}}finally{if(sequence.current===token)setLoading(false)}}void load();const timer=setInterval(load,60000);return()=>{controller.abort();clearInterval(timer)}},[from,to,refresh]);
  async function sync(){setSyncing(true);try{await onSync();setRefresh(v=>v+1)}finally{setSyncing(false)}}
@@ -23,6 +24,8 @@ export default function AdminDashboard({connected,onSync,onFinance,onPaymentSave
  }
  useEffect(()=>{if(!paymentRows)return;const previous=document.body.style.overflow;document.body.style.overflow='hidden';return()=>{document.body.style.overflow=previous}},[paymentRows]);
  const amount=(n:number|null|undefined)=>n==null?'—':money(n/100),count=(n:number|undefined)=>n??'—';
+ const rates:ReturnType<typeof productDeliveryRates>=data?.deliveryRates??[];
+ const rateFormat=new Intl.NumberFormat(locale,{style:'percent',maximumFractionDigits:1});
  const cards=[
  {title:L('Saisies aujourd’hui','Entered today','المسجلة اليوم'),value:count(data?.todayOrders),note:data?.today,icon:Package},
  {title:L('Saisies hier','Entered yesterday','المسجلة البارح'),value:count(data?.yesterdayOrders),note:data?.yesterday,icon:Package},
@@ -55,6 +58,31 @@ export default function AdminDashboard({connected,onSync,onFinance,onPaymentSave
  <section className="overview-section">
   <h2>{L('Atlas et stock','Atlas and inventory','Atlas والستوك')}</h2>
   <div className="dashboard-atlas-summary"><AtlasReceivable/><DashboardAtlasMetrics data={data}/></div>
+  <details className="overview-product-rates">
+   <summary>{L('Delivery % par produit','Delivery rate by product','نسبة التوصيل حسب المنتج')}</summary>
+   {rates.length?<div className="overview-product-rates-scroll" tabIndex={0}
+    role="region" aria-label={L('Delivery % par produit','Delivery rate by product','نسبة التوصيل حسب المنتج')}>
+    <table>
+     <caption>{L('Livrées ÷ colis terminés · selon la date de saisie','Delivered ÷ completed parcels · by order entry date','التسليمات ÷ الشحنات المنتهية · حسب تاريخ تسجيل الطلب')}</caption>
+     <thead><tr>
+      <th scope="col">{L('Produit','Product','المنتج')}</th>
+      <th scope="col">{L('Livrées','Delivered','تسلّمو')}</th>
+      <th scope="col">{L('Échecs','Failed','ما تسلّموش')}</th>
+      <th scope="col">{L('En cours','In progress','فالتوصيل')}</th>
+      <th scope="col">Delivery %</th>
+     </tr></thead>
+     <tbody>{rates.map(row=>{
+      const completed=row.delivered+row.failed;
+      return <tr key={row.id}>
+       <th scope="row" dir="auto">{row.name||L('Produit inconnu','Unknown product','منتج غير معروف')}</th>
+       <td>{row.delivered}</td><td>{row.failed}</td><td>{row.pending}</td>
+       <td><strong>{completed?rateFormat.format(row.delivered/completed):'—'}</strong></td>
+      </tr>;
+     })}</tbody>
+    </table>
+   </div>:<p>{loading?L('Chargement…','Loading…','جاري التحميل…'):
+    L('Aucun colis Atlas sur cette période.','No Atlas parcels in this period.','ما كاين حتى كولي Atlas فهاد الفترة.')}</p>}
+  </details>
  </section>
  <section className="overview-section">
   <h2>{L('Finances','Finances','المالية')}</h2>
