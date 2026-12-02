@@ -8,7 +8,7 @@ type Parcel = {
  tracking:string|null;status:string;atlasState:number|null;atlasStateName?:string|null;
  productId:string|null;payload:string;createdAt:string;syncedAt?:string|null;updatedAt?:string|null;
 };
-type Tally = {id:string;name:string;delivered:number;failed:number;pending:number};
+type Tally = {id:string;name:string;entered:number;delivered:number;failed:number;pending:number};
 
 export function productDeliveryRates(orders:Parcel[],products:Product[],stocks:AtlasProduct[],month:string){
  const byId=new Map(products.map(product=>[product.id,product]));
@@ -23,21 +23,22 @@ export function productDeliveryRates(orders:Parcel[],products:Product[],stocks:A
   names.set(normalized,matches);
  }
  const byTracking=new Map<string,Parcel>();
+ const withoutTracking:Parcel[]=[];
  const lastSeen=(order:Parcel)=>Math.max(
   Date.parse(order.syncedAt??'')||0,Date.parse(order.updatedAt??'')||0);
  for(const order of orders){
   const code=order.tracking?.trim().toUpperCase();
-  if(!code)continue;
+  if(!code){withoutTracking.push(order);continue;}
   const previous=byTracking.get(code);
   if(!previous||lastSeen(order)>lastSeen(previous))byTracking.set(code,order);
  }
 
  const rows=new Map<string,Tally>();
- for(const order of byTracking.values()){
+ for(const order of [...byTracking.values(),...withoutTracking]){
   if(moroccoDay(order.createdAt).slice(0,7)!==month)continue;
   const state=(order.atlasStateName??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
   const failed=/^(?:colis )?(?:retourn[eé]|refus[eé]|annul[eé])(?:e?s?)$|^(?:returned|refused|cancelled|canceled)$/.test(state)||order.status==='cancelled';
-  const outcome=failed?'failed':order.atlasState===17?'delivered':'pending';
+  const outcome=order.tracking?.trim()?(failed?'failed':order.atlasState===17?'delivered':'pending'):null;
   const payload=JSON.parse(order.payload);
   const label=normalizeAtlasProductName(payload.product);
   const pieces=label.split(/\s+\+\s+/);
@@ -62,11 +63,12 @@ export function productDeliveryRates(orders:Parcel[],products:Product[],stocks:A
    const id=sku?'sku:'+sku:name?'name:'+normalized:entry.stockId?'stock:'+entry.stockId:'unknown';
    if(seen.has(id))continue;
    seen.add(id);
-   const row=rows.get(id)??{id,name:(sku&&bySku.get(sku)?.name)||name||entry.stockId||'',delivered:0,failed:0,pending:0};
-   row[outcome]++;
+   const row=rows.get(id)??{id,name:(sku&&bySku.get(sku)?.name)||name||entry.stockId||'',entered:0,delivered:0,failed:0,pending:0};
+   row.entered++;
+   if(outcome)row[outcome]++;
    rows.set(id,row);
   }
  }
  return [...rows.values()].sort((a,b)=>
-  (b.delivered+b.failed+b.pending)-(a.delivered+a.failed+a.pending)||a.name.localeCompare(b.name));
+  b.entered-a.entered||a.name.localeCompare(b.name));
 }

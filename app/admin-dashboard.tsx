@@ -63,25 +63,25 @@ export default function AdminDashboard({connected,onSync,onFinance,onPaymentSave
    {rates.length?<div className="overview-product-rates-scroll" tabIndex={0}
     role="region" aria-label={L('Delivery % par produit','Delivery rate by product','نسبة التوصيل حسب المنتج')}>
     <table>
-     <caption>{L('Codes Atlas livrés ÷ codes Atlas terminés · mois de saisie','Delivered Atlas codes ÷ completed Atlas codes · by entry month','أكواد Atlas المسلّمة ÷ الأكواد المنتهية · حسب شهر تسجيل الطلب')}</caption>
+     <caption>{L('Livrées ÷ saisies · mois de saisie','Delivered ÷ entered · by entry month','الطلبات المسلّمة ÷ الطلبات المسجّلة · حسب شهر التسجيل')}</caption>
      <thead><tr>
       <th scope="col">{L('Produit','Product','المنتج')}</th>
+      <th scope="col">{L('Saisies','Entered','المسجّلة')}</th>
       <th scope="col">{L('Livrées','Delivered','تسلّمو')}</th>
       <th scope="col">{L('Échecs','Failed','ما تسلّموش')}</th>
       <th scope="col">{L('En cours','In progress','فالتوصيل')}</th>
       <th scope="col">Delivery %</th>
      </tr></thead>
      <tbody>{rates.map(row=>{
-      const completed=row.delivered+row.failed;
       return <tr key={row.id}>
        <th scope="row" dir="auto">{row.name||L('Produit inconnu','Unknown product','منتج غير معروف')}</th>
-       <td>{row.delivered}</td><td>{row.failed}</td><td>{row.pending}</td>
-       <td><strong>{completed?rateFormat.format(row.delivered/completed):'—'}</strong></td>
+       <td>{row.entered}</td><td>{row.delivered}</td><td>{row.failed}</td><td>{row.pending}</td>
+       <td><strong>{row.entered?rateFormat.format(row.delivered/row.entered):'—'}</strong></td>
       </tr>;
      })}</tbody>
     </table>
    </div>:<p>{loading?L('Chargement…','Loading…','جاري التحميل…'):
-    L('Aucun colis Atlas ce mois.','No Atlas parcels this month.','ما كاين حتى كولي Atlas فهاد الشهر.')}</p>}
+    L('Aucune saisie ce mois.','No entries this month.','ما كاين حتى طلب مسجّل فهاد الشهر.')}</p>}
   </details>
  </section>
  <section className="overview-section">
