@@ -103,3 +103,12 @@
 
 .admin-overview .overview-ring-goal { margin: 0; color: var(--muted); font-size: 8px; line-height: 1; }
 .overview-week .overview-ring-track > span { align-content: center; line-height: 1.1; }
+
+.overview-product-rates { margin-block-start: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.overview-product-rates summary { padding: 10px 12px; cursor: pointer; font-size: .875rem; font-weight: 650; }
+.overview-product-rates-scroll { max-height: 16rem; overflow: auto; }
+.overview-product-rates table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+.overview-product-rates caption, .overview-product-rates p { padding: 6px 12px; color: var(--muted); text-align: start; }
+.overview-product-rates th, .overview-product-rates td { padding: 7px 10px; text-align: end; }
+.overview-product-rates th:first-child { text-align: start; overflow-wrap: anywhere; width: 100%; }
+.overview-product-rates thead th { position: sticky; top: 0; white-space: nowrap; background: var(--surface); }
