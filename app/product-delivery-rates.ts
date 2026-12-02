@@ -1,12 +1,11 @@
 import {normalizeAtlasProductName} from './atlas-order-sync.ts';
-import {isFailedShipment} from './atlas-shipment-attempts.ts';
 import {legacyPack} from './upsell-commission.ts';
 
 type Product = {id:string;sku:string;name:string};
 type AtlasProduct = {stockId:string;sku:string;name:string};
 type Parcel = {
  tracking:string|null;status:string;atlasState:number|null;atlasStateName?:string|null;
- productId:string|null;payload:string;
+ productId:string|null;payload:string;syncedAt?:string|null;updatedAt?:string|null;
 };
 type Tally = {id:string;name:string;delivered:number;failed:number;pending:number};
 
@@ -22,13 +21,22 @@ export function productDeliveryRates(orders:Parcel[],products:Product[],stocks:A
   matches.add(sku);
   names.set(normalized,matches);
  }
- const rows=new Map<string,Tally>();
+ const byTracking=new Map<string,Parcel>();
+ const lastSeen=(order:Parcel)=>Math.max(
+  Date.parse(order.syncedAt??'')||0,Date.parse(order.updatedAt??'')||0);
  for(const order of orders){
-  if(!order.tracking)continue;
-  const failed=isFailedShipment(order.atlasStateName)||order.status==='cancelled';
+  const code=order.tracking?.trim().toUpperCase();
+  if(!code)continue;
+  const previous=byTracking.get(code);
+  if(!previous||lastSeen(order)>lastSeen(previous))byTracking.set(code,order);
+ }
+
+ const rows=new Map<string,Tally>();
+ for(const order of byTracking.values()){
+  const state=(order.atlasStateName??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+  const failed=/^(?:colis )?(?:retourn[eé]|refus[eé]|annul[eé])(?:e?s?)$|^(?:returned|refused|cancelled|canceled)$/.test(state)||order.status==='cancelled';
+  const outcome=failed?'failed':order.atlasState===17?'delivered':'pending';
   const payload=JSON.parse(order.payload);
-  const historicalFailures=payload.atlasShipmentHistoryCode===order.tracking&&
-   Number.isSafeInteger(payload.atlasFailedShipmentAttempts)?payload.atlasFailedShipmentAttempts:0;
   const label=normalizeAtlasProductName(payload.product);
   const pieces=label.split(/\s+\+\s+/);
   const itemName=(piece:string|undefined)=>piece?.replace(/\s+×\s*\d+$/u,'');
@@ -53,9 +61,7 @@ export function productDeliveryRates(orders:Parcel[],products:Product[],stocks:A
    if(seen.has(id))continue;
    seen.add(id);
    const row=rows.get(id)??{id,name:(sku&&bySku.get(sku)?.name)||name||entry.stockId||'',delivered:0,failed:0,pending:0};
-   row.failed+=Math.max(historicalFailures,Number(failed));
-   row.delivered+=Number(!failed&&order.atlasState===17);
-   row.pending+=Number(!failed&&order.atlasState!==17);
+   row[outcome]++;
    rows.set(id,row);
   }
  }
