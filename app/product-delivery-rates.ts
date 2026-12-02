@@ -34,16 +34,16 @@ export function productDeliveryRates(orders:Parcel[],products:Product[],stocks:A
   const label=normalizeAtlasProductName(payload.product);
   const pieces=label.split(/\s+\+\s+/);
   const itemName=(piece:string|undefined)=>piece?.replace(/\s+×\s*\d+$/u,'');
-  const stockItems=Array.isArray(payload.stockItems)?payload.stockItems:[];
+  const stockItems:{stockId?:string}[]=Array.isArray(payload.stockItems)?payload.stockItems:[];
   const mixed=stockItems.length>1||pieces.length>1&&pieces.every(piece=>itemName(piece)!==piece);
   const entries = mixed
    ? (stockItems.length>1?stockItems:pieces.map(()=>null)).map((item,index)=>{
-     const stock=byStock.get(item?.stockId);
+     const stock=byStock.get(item?.stockId??'');
      return {sku:stock?.sku,name:stock?.name??(pieces.length>1?itemName(pieces[index]):undefined),
       stockId:item?.stockId};
     })
-   : [{sku:byId.get(order.productId??'')?.sku||payload.atlasSku||byStock.get(stockItems[0]?.stockId)?.sku,
-      name:byId.get(order.productId??'')?.name||byStock.get(stockItems[0]?.stockId)?.name||legacyPack(label)?.name||label,
+   : [{sku:byId.get(order.productId??'')?.sku||payload.atlasSku||byStock.get(stockItems[0]?.stockId??'')?.sku,
+      name:byId.get(order.productId??'')?.name||byStock.get(stockItems[0]?.stockId??'')?.name||legacyPack(label)?.name||label,
       stockId:stockItems[0]?.stockId}];
   const seen=new Set<string>();
   for(const entry of entries){
