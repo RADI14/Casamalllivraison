@@ -1,6 +1,6 @@
 import {refreshedAtlasStocks} from '../../../server/atlas-stock-refresh';
 import {productDeliveryRates} from '../../product-delivery-rates';
-import {monthRange,isOpenParcel} from '../../business-controls-rules';
+import {isOpenParcel} from '../../business-controls-rules';
 import {purchaseCost} from '../../purchase-cost';
 import {getActor} from '../../access';
 import {loadOperations} from '../../../server/operations-data';
@@ -21,8 +21,7 @@ export async function GET(req:Request){
  }));
  const transit=inventoryValue(input.orders.filter(isOpenParcel).map(purchaseCost));
  const inventory={stock:snapshot?stock:null,stockAsOf:snapshot?.updatedAt,transit};
- const period=from&&to?{from,to}:monthRange(month);
- const deliveryRates=productDeliveryRates(input.orders,input.products,snapshot?.stocks??[],period.from,period.to);
+ const deliveryRates=productDeliveryRates(input.orders,input.products,snapshot?.stocks??[]);
  return Response.json({deliveryRates,...simpleDashboard(input,month,undefined,from&&to?{from,to}:undefined),inventory},{headers:{'Cache-Control':'private, no-store'}});
 }
 

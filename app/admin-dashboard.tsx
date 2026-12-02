@@ -63,7 +63,7 @@ export default function AdminDashboard({connected,onSync,onFinance,onPaymentSave
    {rates.length?<div className="overview-product-rates-scroll" tabIndex={0}
     role="region" aria-label={L('Delivery % par produit','Delivery rate by product','نسبة التوصيل حسب المنتج')}>
     <table>
-     <caption>{L('Livrées ÷ colis terminés · selon la date de saisie','Delivered ÷ completed parcels · by order entry date','التسليمات ÷ الشحنات المنتهية · حسب تاريخ تسجيل الطلب')}</caption>
+     <caption>{L('Livrées ÷ colis terminés · toutes périodes','Delivered ÷ completed parcels · all time','التسليمات ÷ الشحنات المنتهية · جميع الفترات')}</caption>
      <thead><tr>
       <th scope="col">{L('Produit','Product','المنتج')}</th>
       <th scope="col">{L('Livrées','Delivered','تسلّمو')}</th>
@@ -81,7 +81,7 @@ export default function AdminDashboard({connected,onSync,onFinance,onPaymentSave
      })}</tbody>
     </table>
    </div>:<p>{loading?L('Chargement…','Loading…','جاري التحميل…'):
-    L('Aucun colis Atlas sur cette période.','No Atlas parcels in this period.','ما كاين حتى كولي Atlas فهاد الفترة.')}</p>}
+    L('Aucun colis Atlas.','No Atlas parcels.','ما كاين حتى كولي Atlas.')}</p>}
   </details>
  </section>
  <section className="overview-section">
