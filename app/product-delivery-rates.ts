@@ -1,4 +1,5 @@
 import {normalizeAtlasProductName} from './atlas-order-sync.ts';
+import {isFailedShipment} from './atlas-shipment-attempts.ts';
 import {legacyPack} from './upsell-commission.ts';
 
 type Product = {id:string;sku:string;name:string};
@@ -24,10 +25,10 @@ export function productDeliveryRates(orders:Parcel[],products:Product[],stocks:A
  const rows=new Map<string,Tally>();
  for(const order of orders){
   if(!order.tracking)continue;
-  const state=(order.atlasStateName??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
-  const failed=/^(?:colis )?(?:retourn[eé]|refus[eé]|annul[eé])(?:e?s?)$|^(?:returned|refused|cancelled|canceled)$/.test(state)||order.status==='cancelled';
-  const outcome=failed?'failed':order.atlasState===17?'delivered':'pending';
+  const failed=isFailedShipment(order.atlasStateName)||order.status==='cancelled';
   const payload=JSON.parse(order.payload);
+  const historicalFailures=payload.atlasShipmentHistoryCode===order.tracking&&
+   Number.isSafeInteger(payload.atlasFailedShipmentAttempts)?payload.atlasFailedShipmentAttempts:0;
   const label=normalizeAtlasProductName(payload.product);
   const pieces=label.split(/\s+\+\s+/);
   const itemName=(piece:string|undefined)=>piece?.replace(/\s+×\s*\d+$/u,'');
@@ -52,7 +53,9 @@ export function productDeliveryRates(orders:Parcel[],products:Product[],stocks:A
    if(seen.has(id))continue;
    seen.add(id);
    const row=rows.get(id)??{id,name:(sku&&bySku.get(sku)?.name)||name||entry.stockId||'',delivered:0,failed:0,pending:0};
-   row[outcome]++;
+   row.failed+=Math.max(historicalFailures,Number(failed));
+   row.delivered+=Number(!failed&&order.atlasState===17);
+   row.pending+=Number(!failed&&order.atlasState!==17);
    rows.set(id,row);
   }
  }

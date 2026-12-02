@@ -63,7 +63,7 @@ export default function AdminDashboard({connected,onSync,onFinance,onPaymentSave
    {rates.length?<div className="overview-product-rates-scroll" tabIndex={0}
     role="region" aria-label={L('Delivery % par produit','Delivery rate by product','نسبة التوصيل حسب المنتج')}>
     <table>
-     <caption>{L('Livrées ÷ colis terminés · toutes périodes','Delivered ÷ completed parcels · all time','التسليمات ÷ الشحنات المنتهية · جميع الفترات')}</caption>
+     <caption>{L('Expéditions livrées ÷ expéditions terminées · historique Atlas disponible','Delivered shipments ÷ completed shipments · available Atlas history','الشحنات المسلّمة ÷ الشحنات المنتهية · حسب سجل Atlas المتاح')}</caption>
      <thead><tr>
       <th scope="col">{L('Produit','Product','المنتج')}</th>
       <th scope="col">{L('Livrées','Delivered','تسلّمو')}</th>
