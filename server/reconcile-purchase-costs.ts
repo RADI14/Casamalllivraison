@@ -35,6 +35,17 @@ export function reconcilePurchaseCosts(db:DatabaseSync,key?:string,orderIds?:rea
  const update=db.prepare('UPDATE orders SET product_id=?,unit_cost_cents=?,purchase_total_cents=?,updated_at=? WHERE id=? AND unit_cost_cents IS NULL AND purchase_total_cents IS NULL AND payload=? AND NOT EXISTS (SELECT 1 FROM order_edit_locks WHERE order_id=orders.id AND expires_at>?)');
  let updated=0;const missing:{tracking:string;product:string;quantity:number;reason:string;createdAt:string}[]=[];
  for(const row of rows){let p:any;try{p=JSON.parse(row.payload)}catch{continue}if(!p||typeof p!=='object')continue;
+  // Confirmed historical Atlas packs: one cream and one winter knee warmer each.
+  // Atlas encoded one parcel as a single pack and two as two individual pieces.
+  const confirmedPackQuantity:Record<string,number>={'STK-057606120358':1,'STK-268351120312':2,'STK-560751120319':2};
+  if(Object.hasOwn(confirmedPackQuantity,row.tracking)&&p.quantity===confirmedPackQuantity[row.tracking]){
+   const label=normalizeAtlasProductName(p.product).replace(/\s+[x×]\s*1(?=\s*\+|$)/giu,'');
+   const cream=bySku.get('SNAMALJML'),warmer=bySku.get('MDFYAALRKBAA');
+   if(label==='سنام الجمل + مدفئة الركبة الشتوية مبطنة بالفرو -'&&cream?.cost===1000&&warmer?.cost===4500){
+    updated+=Number(db.prepare('UPDATE orders SET purchase_total_cents=?,updated_at=? WHERE id=? AND unit_cost_cents IS NULL AND purchase_total_cents IS NULL AND payload=? AND NOT EXISTS (SELECT 1 FROM order_edit_locks WHERE order_id=orders.id AND expires_at>?)').run(cream.cost+warmer.cost,new Date().toISOString(),row.id,row.payload,Date.now()).changes);
+    continue;
+   }
+  }
   let product=byId.get(row.productId),total:number|null=null,unit:number|null=null;
   if(valid(p.quantity)){
    if(Array.isArray(p.stockItems)&&p.stockItems.length){
