@@ -16,7 +16,7 @@ import {env} from './runtime';
 
 type OrderActor=Actor&{displayName:string};
 const out=(data:any,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
-const phoneConflict=()=>out({error:'This phone number already has an active order. Wait until that order is closed before creating another.',code:'active_phone_order'},409);
+const phoneConflict=()=>out({error:'This phone number already has an active order for the same product.',code:'active_phone_order'},409);
 
 export async function createOrder(b:any,user:OrderActor,auto?:{enabledSince:string;assignedEmail:unknown}){
  const db=getDb(),reviewStatus=auto?'new':'confirmed';
@@ -38,9 +38,8 @@ export async function createOrder(b:any,user:OrderActor,auto?:{enabledSince:stri
  if(typeof id!=='string'||!(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i).test(id))return out({error:'Invalid request identifier.'},400);
  const [existing]=await db.select().from(orders).where(eq(orders.id,id));
  if(existing&&auto)return out({error:'Commande déjà préparée'},409);
- if(existing){if(existing.createdEmail!==user.email)return out({error:'Commande introuvable'},404);const saved=JSON.parse(existing.payload);if(['fullname','phone','phone2','address','cityId','storeId','quantity','price','note','openpackage','change','allowtry'].some(k=>saved[k]!==p[k])||JSON.stringify(saved.stockItems)!==JSON.stringify(items))return out({error:'This order was already saved. Open its details before making changes.'},409);const sent=await transmitOrder(id,user);return out({id,...(await sent.json() as Record<string,unknown>),pending:!sent.ok},sent.ok?200:202)}
+ if(existing){if(existing.createdEmail!==user.email)return out({error:'Commande introuvable'},404);const saved=JSON.parse(existing.payload);if(['fullname','phone','phone2','address','cityId','storeId','quantity','price','note','openpackage','change','allowtry'].some(k=>saved[k]!==p[k])||JSON.stringify(saved.stockItems?.map(({stockId,quantity}:any)=>({stockId,quantity})))!==JSON.stringify(items))return out({error:'This order was already saved. Open its details before making changes.'},409);const sent=await transmitOrder(id,user);return out({id,...(await sent.json() as Record<string,unknown>),pending:!sent.ok},sent.ok?200:202)}
  const sql=getSqlite().connection;
- if(activePhoneOrder(sql,p,siteOrder?.id))return phoneConflict();
  if(!p.cityId.trim())return out({error:'Select an Atlas city before saving.'},400);
  if(raw.fulfillmentMode!==undefined&&raw.fulfillmentMode!=='stock')return out({error:'Invalid parcel type.'},400);
  const key=(env as unknown as Record<string,string>).ATLAS_API_KEY;if(!key)return out({error:'Connect Atlas to load your stock.'},409);
@@ -49,10 +48,10 @@ export async function createOrder(b:any,user:OrderActor,auto?:{enabledSince:stri
  const available=normalizeStocks(await atlasRead(key,'/stocks'));
  const selected=items.map(i=>({stock:stockSelection(available,i.stockId,i.quantity),quantity:i.quantity}));
  const stock=selected[0].stock;
- p.quantity=items.reduce((n,i)=>n+i.quantity,0);p.product=selected.length===1?stock.name:selected.map(i=>i.stock.name+' × '+i.quantity).join(' + ');p.stockItems=items;if(selected.length===1)p.atlasSku=stock.sku;
+ p.quantity=items.reduce((n,i)=>n+i.quantity,0);p.product=selected.length===1?stock.name:selected.map(i=>i.stock.name+' × '+i.quantity).join(' + ');p.stockItems=items.map((item,index)=>({...item,sku:selected[index].stock.sku,name:selected[index].stock.name}));if(selected.length===1)p.atlasSku=stock.sku;
  const locals=await db.select().from(products);const local=selected.length===1?locals.find(p=>p.sku===stock.sku):undefined;const costs=selected.map(i=>{const p=locals.find(p=>p.sku===i.stock.sku);return p?.costCents==null?null:p.costCents*i.quantity});const purchaseTotalCents=selected.length>1&&costs.every(c=>c!==null)?costs.reduce<number>((n,c)=>n+(c??0),0):null;
  const upsellSkus=new Set((getSqlite().connection.prepare('SELECT sku FROM product_commission_settings WHERE upsell=1').all() as {sku:string}[]).map(r=>r.sku));const commissionUpsellStockIds=selected.filter(i=>upsellSkus.has(i.stock.sku)).map(i=>i.stock.stockId);
- // Recheck and reserve the phone in one SQLite write transaction, before contacting Atlas.
+ // Check and reserve the phone/product pair in one SQLite write transaction, before contacting Atlas.
  sql.exec('BEGIN IMMEDIATE');
  try{
   if(activePhoneOrder(sql,p,siteOrder?.id)){sql.exec('ROLLBACK');return phoneConflict()}
