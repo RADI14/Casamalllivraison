@@ -25,6 +25,7 @@ export async function createOrder(b:any,user:OrderActor,auto?:{enabledSince:stri
  if(!p.fullname.trim()||!/^0[67]\d{8}$/.test(p.phone)||p.address.replace(/\s/g,'').length<10||!p.cityName||!p.product.trim()||!Number.isInteger(p.price)||p.price<=0||p.price>1000000||!Number.isInteger(p.quantity)||p.quantity<1||p.quantity>9)return out({error:'Vérifiez le nom, le téléphone 06/07, l’adresse (10 caractères hors espaces), le produit, la quantité et le montant entier en DH.'},400);
  let siteOrder:any=null;
  if(b.websiteOrderId!==undefined){
+  if(user.role==='agent'&&!getSqlite().connection.prepare("SELECT 1 FROM members WHERE email=? AND active=1 AND deleted_at IS NULL AND work_channel='website'").get(user.email))return out({error:'Accès Website non autorisé'},403);
   if(typeof b.websiteOrderId!=='string')return out({error:'Commande site invalide'},400);
   siteOrder=getSqlite().connection.prepare('SELECT * FROM youcan_orders WHERE id=? AND store_id=?').get(b.websiteOrderId,process.env.YOUCAN_STORE_ID??'');
   if(!siteOrder||user.role!=='admin'&&siteOrder.assigned_email!==user.email)return out({error:'Commande site introuvable'},404);
@@ -54,6 +55,7 @@ export async function createOrder(b:any,user:OrderActor,auto?:{enabledSince:stri
  // Check and reserve the phone/product pair in one SQLite write transaction, before contacting Atlas.
  sql.exec('BEGIN IMMEDIATE');
  try{
+  if(siteOrder&&user.role==='agent'&&!sql.prepare("SELECT 1 FROM members WHERE email=? AND active=1 AND deleted_at IS NULL AND work_channel='website'").get(user.email)){sql.exec('ROLLBACK');return out({error:'Accès Website non autorisé'},403)}
   if(activePhoneOrder(sql,p,siteOrder?.id)){sql.exec('ROLLBACK');return phoneConflict()}
   if(siteOrder){const current=sql.prepare('SELECT assigned_email,local_order_id,review_status,source_updated_at,payload,duplicate_of,deleted_at,prepared_payload FROM youcan_orders WHERE id=?').get(siteOrder.id);if(!current||current.deleted_at||current.duplicate_of||current.local_order_id||current.review_status!==reviewStatus||auto&&(current.assigned_email!==auto.assignedEmail||current.prepared_payload||!sql.prepare('SELECT 1 FROM website_auto_dispatch WHERE store_id=? AND enabled_since=?').get(siteOrder.store_id,auto.enabledSince))||current.source_updated_at!==siteOrder.source_updated_at||current.payload!==siteOrder.payload||user.role!=='admin'&&current.assigned_email!==user.email){sql.exec('ROLLBACK');return out({error:'Commande site modifiée. Actualisez la liste.'},409)}}
   sql.prepare(`INSERT INTO orders(id,payload,created_by,created_email,commission_rate,commission_multiplier,commission_upsell_stock_ids,created_at,updated_at,product_id,unit_cost_cents,purchase_total_cents,transport_estimate_cents,stock_released)

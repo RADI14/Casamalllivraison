@@ -1,3 +1,4 @@
+import {assignWebsiteOrders} from './website-assignment';
 import {atlasRead,normalizeStocks} from '../app/atlas-stock';
 import {normalizeEmail} from '../app/rules';
 import {auditActor} from './audit-context';
@@ -25,9 +26,9 @@ async function dispatchWebsiteOrders(){
  const config=db.prepare('SELECT enabled_since FROM website_auto_dispatch WHERE store_id=?').get(store);
  if(!config||!db.prepare('SELECT 1 FROM youcan_connections WHERE store_id=? AND expires_at>?').get(store,Date.now()))return;
  const enabledSince=String(config.enabled_since);
- reconcileWebsiteDuplicates(db,store);
+ reconcileWebsiteDuplicates(db,store);assignWebsiteOrders(db,store);
  const rows=db.prepare(`
-  SELECT y.*, m.name AS assignee_name, m.active AS assignee_active, m.deleted_at AS assignee_deleted
+  SELECT y.*, m.name AS assignee_name, m.active AS assignee_active, m.deleted_at AS assignee_deleted, m.work_channel AS assignee_channel
   FROM youcan_orders y LEFT JOIN members m ON m.email=y.assigned_email
   WHERE y.store_id=? AND y.received_at>=? AND y.hydrated=1 AND y.review_status='new'
    AND y.duplicate_of IS NULL AND y.deleted_at IS NULL AND y.local_order_id IS NULL
@@ -46,7 +47,7 @@ async function dispatchWebsiteOrders(){
     AND local_order_id IS NULL AND review_status='new' AND deleted_at IS NULL
     AND EXISTS(SELECT 1 FROM website_auto_dispatch WHERE store_id=? AND enabled_since=?)
   `).run(new Date(Date.now()+900000).toISOString(),row.id,row.source_updated_at,now,store,enabledSince).changes)continue;
-  if(row.assigned_email&&(!row.assignee_active||row.assignee_deleted))continue;
+  if(row.assigned_email&&(!row.assignee_active||row.assignee_deleted||row.assignee_channel!=='website'))continue;
   let payload:ReturnType<typeof matchWebsiteParcel>;
   try{
    payload=matchWebsiteParcel(JSON.parse(String(row.payload)),stocks,cities,stores);

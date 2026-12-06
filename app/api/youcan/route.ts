@@ -1,3 +1,4 @@
+import {assignWebsiteOrders} from '../../../server/website-assignment';
 import {localOrderPhones} from '../../morocco-phone';
 import {activePhoneOrder,reconcileWebsiteDuplicates} from '../../../server/phone-orders';
 import {POST as parcelAction} from '../orders/route';
@@ -8,14 +9,14 @@ import {getSqlite} from '../../../server/sqlite';
 import {sameOrigin} from '../../../server/request-origin';
 import {storeId,secret,hydrateYoucan,activateYoucan,connection} from '../../../server/youcan';
 const out=(b:any,status=200)=>Response.json(b,{status,headers:{'Cache-Control':'private, no-store'}});
-export async function GET(req:Request){const actor=await getActor();if(!actor)return out({error:'Connexion requise'},401);const trash=new URL(req.url).searchParams.get('view')==='trash';if(trash&&actor.role!=='admin')return out({error:'Accès administrateur requis'},403);const db=getSqlite().connection;reconcileWebsiteDuplicates(db,storeId());
+export async function GET(req:Request){const actor=await getActor();if(!actor)return out({error:'Connexion requise'},401);if(actor.role==='agent'&&actor.workChannel!=='website')return out({error:'Accès Website non autorisé'},403);const trash=new URL(req.url).searchParams.get('view')==='trash';if(trash&&actor.role!=='admin')return out({error:'Accès administrateur requis'},403);const db=getSqlite().connection;reconcileWebsiteDuplicates(db,storeId());assignWebsiteOrders(db,storeId());
  const rows=db.prepare('SELECT y.*,o.tracking,o.status AS order_status FROM youcan_orders y LEFT JOIN orders o ON o.id=y.local_order_id WHERE y.store_id=? AND y.duplicate_of IS NULL AND y.deleted_at IS '+(trash?'NOT NULL':'NULL')+(actor.role==='admin'?'':' AND y.assigned_email=?')+' ORDER BY y.received_at DESC LIMIT 500').all(...(actor.role==='admin'?[storeId()]:[storeId(),actor.email]));
  const c=db.prepare('SELECT connected_at,expires_at FROM youcan_connections WHERE store_id=?').get(storeId());
  return out({orders:rows.map(r=>{const {prepared_payload,...safe}=r;return {...safe,prepared:prepared_payload?localOrderPhones(JSON.parse(String(prepared_payload))):null,payload:localOrderPhones(JSON.parse(String(r.payload)))}}),configured:!!(secret()&&storeId()),connected:!!c&&Number(c.expires_at)>Date.now(),isAdmin:actor.role==='admin',autoDispatch:actor.role==='admin'&&!!db.prepare('SELECT 1 FROM website_auto_dispatch WHERE store_id=?').get(storeId())});
 }
-export async function POST(req:Request){const actor=await getActor();if(!actor)return out({error:'Connexion requise'},401);if(!sameOrigin(req))return out({error:'Origine refusée'},403);let b:any;try{b=await req.json()}catch{return out({error:'Requête invalide'},400)}const db=getSqlite().connection;
+export async function POST(req:Request){const actor=await getActor();if(!actor)return out({error:'Connexion requise'},401);if(actor.role==='agent'&&actor.workChannel!=='website')return out({error:'Accès Website non autorisé'},403);if(!sameOrigin(req))return out({error:'Origine refusée'},403);let b:any;try{b=await req.json()}catch{return out({error:'Requête invalide'},400)}const db=getSqlite().connection;
  try{
- reconcileWebsiteDuplicates(db,storeId());
+ reconcileWebsiteDuplicates(db,storeId());assignWebsiteOrders(db,storeId());
  if(['subscribe','refresh','assign','delete','restore','auto_dispatch'].includes(b.action)&&actor.role!=='admin')return out({error:'Accès administrateur requis'},403);
  if(b.action==='auto_dispatch'){
   if(typeof b.enabled!=='boolean')return out({error:'Réglage invalide'},400);
@@ -48,8 +49,9 @@ export async function POST(req:Request){const actor=await getActor();if(!actor)r
  if(row.duplicate_of)return out({error:'Commande en double : ce numéro a déjà une commande en cours pour le même produit.',code:'active_phone_order'},409);
  if(b.action==='details'){
   if(!row.local_order_id&&!row.prepared_payload)await hydrateYoucan(db,String(row.remote_id));
-  reconcileWebsiteDuplicates(db,storeId());
+  reconcileWebsiteDuplicates(db,storeId());assignWebsiteOrders(db,storeId());
   const fresh=db.prepare('SELECT * FROM youcan_orders WHERE id=? AND store_id=?').get(row.id,storeId())!;
+  if(actor.role==='agent'&&(fresh.assigned_email!==actor.email||!db.prepare("SELECT 1 FROM members WHERE email=? AND active=1 AND deleted_at IS NULL AND work_channel='website'").get(actor.email)))return out({error:'Commande introuvable'},404);
   if(fresh.deleted_at)return out({error:'Cette commande est dans la corbeille.'},410);
   if(fresh.duplicate_of)return out({error:'Commande en double : ce numéro a déjà une commande en cours pour le même produit.',code:'active_phone_order'},409);
   const {prepared_payload,...safe}=fresh;
@@ -83,7 +85,7 @@ export async function POST(req:Request){const actor=await getActor();if(!actor)r
   if(!String(payload.note??'').startsWith('YouCan #'+row.reference))payload.note=('YouCan #'+row.reference+' · '+(payload.note??'')).slice(0,1000);
   return parcelAction(new Request(new URL('/api/orders',req.url),{method:'POST',headers:req.headers,body:JSON.stringify({action:'create',websiteOrderId:row.id,expectedWebsiteSourceAt:row.source_updated_at,payload})}));
  }
- if(b.action==='assign'&&actor.role==='admin'){if(row.local_order_id)return out({error:'Commande déjà confirmée'},409);if(!db.prepare('SELECT 1 FROM members WHERE email=? AND active=1 AND deleted_at IS NULL').get(b.email))return out({error:'Collaboratrice introuvable'},400);db.prepare('UPDATE youcan_orders SET assigned_email=? WHERE id=? AND local_order_id IS NULL AND deleted_at IS NULL').run(b.email,b.id);return out({ok:true})}
+ if(b.action==='assign'&&actor.role==='admin'){if(row.local_order_id)return out({error:'Commande déjà confirmée'},409);if(!db.prepare("SELECT 1 FROM members WHERE email=? AND active=1 AND deleted_at IS NULL AND work_channel='website'").get(b.email))return out({error:'Collaboratrice introuvable'},400);db.prepare('UPDATE youcan_orders SET assigned_email=? WHERE id=? AND local_order_id IS NULL AND deleted_at IS NULL').run(b.email,b.id);return out({ok:true})}
  return out({error:'Action refusée'},403);
  }catch(e){return out({error:(e as Error).message},502)}
 }

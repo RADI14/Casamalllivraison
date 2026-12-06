@@ -1,0 +1,20 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {assignWebsiteOrders} from '../server/website-assignment.ts';
+test('only active website agents receive orders, fairly and without reassignment of confirmed history',()=>{
+ const db=new DatabaseSync(':memory:');
+ db.exec('CREATE TABLE members(email TEXT PRIMARY KEY, active INTEGER, deleted_at TEXT)');
+ for(const f of ['0027_youcan.sql','0028_youcan_workflow.sql','0029_youcan_phone_duplicates.sql','0031_youcan_order_trash.sql','0034_member_channel.sql'])db.exec(readFileSync(new URL('../drizzle/'+f,import.meta.url),'utf8'));
+ for(const [email,active,channel] of [['a',1,'website'],['b',1,'website'],['c',1,'whatsapp'],['d',0,'website']])db.prepare('INSERT INTO members(email,active,work_channel) VALUES(?,?,?)').run(email,active,channel);
+ const add=(id,extra={})=>db.prepare('INSERT INTO youcan_orders(id,store_id,remote_id,reference,payload,source_updated_at,received_at,hydrated,assigned_email,review_status,duplicate_of) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(id,'s',id,id,'{}',id,id,1,extra.assigned??null,extra.status??'new',extra.duplicate??null);
+ add('1');add('2');add('3');add('4',{duplicate:'first'});add('5',{assigned:'c',status:'confirmed'});
+ assert.equal(assignWebsiteOrders(db,'s'),3);
+ const who=id=>db.prepare('SELECT assigned_email FROM youcan_orders WHERE id=?').get(id).assigned_email;
+ assert.deepEqual(['1','2','3','4','5'].map(who),['a','b','a',null,'c']);
+ assert.equal(assignWebsiteOrders(db,'s'),0);
+ db.exec("UPDATE members SET work_channel='whatsapp' WHERE email='a'");
+ assert.equal(assignWebsiteOrders(db,'s'),2);assert.equal(who('1'),'b');assert.equal(who('3'),'b');assert.equal(who('5'),'c');
+ db.close();
+});

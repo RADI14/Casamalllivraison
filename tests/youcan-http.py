@@ -94,13 +94,14 @@ with tempfile.TemporaryDirectory() as tmp:
   assert row['payload']['address']=='Adresse : Rue de test 12, Appartement 4'
   agentpass=secrets.token_urlsafe(24);assert req('/api/team',{'action':'create','email':'a@test.com','name':'A','password':agentpass},owner)[0]==200
   _,h,_=req('/api/auth/login',{'email':'a@test.com','password':agentpass});agent=h['Set-Cookie'].split(';')[0]
-  assert req('/api/youcan',cookie=agent)[2]['orders']==[]
-  assert req('/api/youcan',{'action':'details','id':row['id']},agent)[0]==404
+  assert req('/api/youcan',cookie=agent)[0]==403
+  assert req('/api/youcan',{'action':'details','id':row['id']},agent)[0]==403
   assert req('/api/youcan',{'action':'subscribe'},agent)[0]==403
   assert req('/api/youcan',{'action':'delete','ids':[row['id']]},agent)[0]==403
   assert req('/api/youcan?view=trash',cookie=agent)[0]==403
-  assert req('/api/youcan',{'action':'assign','id':row['id'],'email':'a@test.com'},owner)[0]==200
-  assert len(req('/api/youcan',cookie=agent)[2]['orders'])==1
+  assert req('/api/youcan',{'action':'assign','id':row['id'],'email':'a@test.com'},owner)[0]==400
+  assert req('/api/team',{'action':'channel','email':'a@test.com','workChannel':'website'},owner)[0]==200
+  assert any(r['id']==row['id'] for r in req('/api/youcan',cookie=agent)[2]['orders'])
   with sqlite3.connect(dbfile) as db:
    assert db.execute('SELECT COUNT(*) FROM orders').fetchone()[0]==0
    assert 'fake-token' not in db.execute('SELECT token_cipher FROM youcan_connections').fetchone()[0]
