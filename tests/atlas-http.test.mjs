@@ -25,3 +25,20 @@ test('requests are spaced, writes never deduplicated or retried, and expired req
  let count=0;const failing=createAtlasTransport({spacing:0,send:async()=>{count++;throw Error('timeout')}});await assert.rejects(failing(base+'/colis',{...opt,method:'POST'}));assert.equal(count,1);
 });
 test('Retry-After supports seconds and HTTP dates',()=>{assert.equal(retryAfterMs('3600',0),3600000);assert.equal(retryAfterMs('Thu, 01 Jan 1970 01:00:00 GMT',0),3600000);assert.equal(retryAfterMs('bad',0),0)});
+test('order checks and writes jump queued synchronization without bypassing limits',async()=>{
+ let release;const held=new Promise(r=>{release=r});const calls=[];let clock=0;
+ const request=createAtlasTransport({now:()=>clock,wait:async ms=>{clock+=ms},send:async (url)=>{calls.push([String(url).split('/').at(-1),clock]);if(calls.length===1)await held;return Response.json({success:true})}});
+ const first=request(base+'/history',opt);
+ const background1=request(base+'/old1',opt),background2=request(base+'/old2',opt);
+ const check=request(base+'/duplicate?phone=06',opt,1);
+ const write=request(base+'/colis',{...opt,method:'POST'},2);
+ release();await Promise.all([first,background1,background2,check,write]);
+ assert.deepEqual(calls,[['history',0],['colis',1500],['duplicate?phone=06',3000],['old1',4500],['old2',6000]]);
+});
+test('an interactive stock read promotes the same queued background read without sending it twice',async()=>{
+ let release;const held=new Promise(r=>{release=r});const calls=[];
+ const request=createAtlasTransport({spacing:0,send:async url=>{calls.push(String(url).split('/').at(-1));if(calls.length===1)await held;return Response.json({success:true,data:[]})}});
+ const first=request(base+'/history',opt),old=request(base+'/old',opt),stock=request(base+'/stocks',opt);
+ const interactive=request(base+'/stocks',opt,1);
+ release();await Promise.all([first,old,stock,interactive]);assert.deepEqual(calls,['history','stocks','old']);
+});

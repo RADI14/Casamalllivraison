@@ -11,7 +11,7 @@ export async function atlasDuplicate(key:string,candidate:any,excludeId?:string,
  for(const phone of phones(candidate)){
   for(let page=1;page<=1000;page++){
    const query=new URLSearchParams({phone,limit:'100',page:String(page)});
-   const response=await fetcher(base+'?'+query,{headers:{'x-api-key':key},cache:'no-store',signal:AbortSignal.timeout(30000)});
+   const response=await fetcher(base+'?'+query,{headers:{'x-api-key':key},cache:'no-store',signal:AbortSignal.timeout(30000)},1);
    const j:any=await response.json().catch(()=>null);
    const failure=()=>Error('Impossible de vérifier les doublons Atlas (HTTP '+response.status+'). Réessayez avant de confirmer.');
    if(!response.ok||j?.success!==true||!Array.isArray(j.data))throw failure();

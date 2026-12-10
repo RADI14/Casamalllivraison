@@ -11,4 +11,4 @@ export function atlasRetryAfter(value:string|null,now=Date.now()){
  const seconds=Number(value),delay=Number.isFinite(seconds)?seconds*1000:Date.parse(value)-now;
  return Number.isFinite(delay)?Math.max(0,delay):0;
 }
-export async function atlasRead(key:string,path:string){const r=await atlasFetch('https://api.atlaslivraison.com/api/external'+path,{cache:'no-store',headers:{'x-api-key':key},signal:AbortSignal.timeout(15000)});if(!r.ok)throw new AtlasReadError(r.status,atlasRetryAfter(r.headers.get('retry-after')));let j:any;try{j=await r.json()}catch{throw Error('Invalid Atlas response.')}if(j.success!==true)throw Error('Atlas request failed.');return j.data;}
+export async function atlasRead(key:string,path:string,priority=0){const r=await atlasFetch('https://api.atlaslivraison.com/api/external'+path,{cache:'no-store',headers:{'x-api-key':key},signal:AbortSignal.timeout(15000)},priority);if(!r.ok)throw new AtlasReadError(r.status,atlasRetryAfter(r.headers.get('retry-after')));let j:any;try{j=await r.json()}catch{throw Error('Invalid Atlas response.')}if(j.success!==true)throw Error('Atlas request failed.');return j.data;}
