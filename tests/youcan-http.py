@@ -119,7 +119,17 @@ with tempfile.TemporaryDirectory() as tmp:
   assert req('/api/youcan',{'action':'refresh','id':row['id']},owner)[0]==409
   assert req('/api/youcan',{'action':'status','id':row['id'],'status':'confirmed'},agent)[0]==200
   with sqlite3.connect(dbfile) as db:assert db.execute('SELECT COUNT(*) FROM orders').fetchone()[0]==0
-  assert req('/api/youcan',{'action':'send','id':row['id']},agent)[0]==201
+  started=time.monotonic()
+  queued=req('/api/youcan',{'action':'send','id':row['id']},agent)
+  assert queued[0]==202 and queued[2]['queued']
+  assert time.monotonic()-started<2
+  for attempt in range(120):
+   with sqlite3.connect(dbfile) as db:
+    item=db.execute('SELECT state,error FROM website_dispatch_queue WHERE id=?',(row['id'],)).fetchone()
+   if item and item[0]=='sent':break
+   if item and item[0]=='error':raise AssertionError(item)
+   time.sleep(.5)
+  else:raise AssertionError('Queued parcel did not finish')
   assert req('/api/youcan',{'action':'send','id':row['id']},agent)[0]==200
   assert req('/api/youcan',{'action':'delete','ids':[row['id']]},owner)[0]==409
   assert req('/api/youcan',{'action':'status','id':row['id'],'status':'cancelled'},agent)[0]==409

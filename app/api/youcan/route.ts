@@ -1,8 +1,7 @@
 import {assignWebsiteOrders} from '../../../server/website-assignment';
 import {localOrderPhones} from '../../morocco-phone';
 import {activePhoneOrder,reconcileWebsiteDuplicates} from '../../../server/phone-orders';
-import {POST as parcelAction} from '../orders/route';
-import {websiteParcelPayload} from '../../../server/youcan-parcel';
+import {ensureDispatchQueue,enqueueWebsiteDispatch,kickWebsiteDispatch} from '../../../server/website-dispatch-queue';
 import {validWebsiteStatus} from '../../youcan-workflow';
 import {getActor} from '../../access';
 import {getSqlite} from '../../../server/sqlite';
@@ -10,7 +9,8 @@ import {sameOrigin} from '../../../server/request-origin';
 import {storeId,secret,hydrateYoucan,activateYoucan,connection} from '../../../server/youcan';
 const out=(b:any,status=200)=>Response.json(b,{status,headers:{'Cache-Control':'private, no-store'}});
 export async function GET(req:Request){const actor=await getActor();if(!actor)return out({error:'Connexion requise'},401);if(actor.role==='agent'&&actor.workChannel!=='website')return out({error:'Accès Website non autorisé'},403);const trash=new URL(req.url).searchParams.get('view')==='trash';if(trash&&actor.role!=='admin')return out({error:'Accès administrateur requis'},403);const db=getSqlite().connection;reconcileWebsiteDuplicates(db,storeId());assignWebsiteOrders(db,storeId());
- const rows=db.prepare('SELECT y.*,o.tracking,o.status AS order_status FROM youcan_orders y LEFT JOIN orders o ON o.id=y.local_order_id WHERE y.store_id=? AND y.duplicate_of IS NULL AND y.deleted_at IS '+(trash?'NOT NULL':'NULL')+(actor.role==='admin'?'':' AND y.assigned_email=?')+' ORDER BY y.received_at DESC LIMIT 500').all(...(actor.role==='admin'?[storeId()]:[storeId(),actor.email]));
+ ensureDispatchQueue(db);
+ const rows=db.prepare("SELECT y.*,o.tracking,CASE WHEN q.state IN ('queued','running') THEN 'sending' ELSE o.status END AS order_status,q.state AS dispatch_state,q.error AS dispatch_error FROM youcan_orders y LEFT JOIN orders o ON o.id=y.local_order_id LEFT JOIN website_dispatch_queue q ON q.id=y.id"+ ' WHERE y.store_id=? AND y.duplicate_of IS NULL AND y.deleted_at IS '+(trash?'NOT NULL':'NULL')+(actor.role==='admin'?'':' AND y.assigned_email=?')+' ORDER BY y.received_at DESC LIMIT 500').all(...(actor.role==='admin'?[storeId()]:[storeId(),actor.email]));
  const c=db.prepare('SELECT connected_at,expires_at FROM youcan_connections WHERE store_id=?').get(storeId());
  return out({orders:rows.map(r=>{const {prepared_payload,...safe}=r;return {...safe,prepared:prepared_payload?localOrderPhones(JSON.parse(String(prepared_payload))):null,payload:localOrderPhones(JSON.parse(String(r.payload)))}}),configured:!!(secret()&&storeId()),connected:!!c&&Number(c.expires_at)>Date.now(),isAdmin:actor.role==='admin',autoDispatch:actor.role==='admin'&&!!db.prepare('SELECT 1 FROM website_auto_dispatch WHERE store_id=?').get(storeId())});
 }
@@ -47,6 +47,8 @@ export async function POST(req:Request){const actor=await getActor();if(!actor)r
  const row=db.prepare('SELECT * FROM youcan_orders WHERE id=? AND store_id=?').get(b.id,storeId());if(!row||actor.role!=='admin'&&row.assigned_email!==actor.email)return out({error:'Commande introuvable'},404);
  if(row.deleted_at)return out({error:'Cette commande est dans la corbeille.'},410);
  if(row.duplicate_of)return out({error:'Commande en double : ce numéro a déjà une commande en cours pour le même produit.',code:'active_phone_order'},409);
+ ensureDispatchQueue(db);
+ if(['status','prepare','assign'].includes(b.action)&&db.prepare("SELECT 1 FROM website_dispatch_queue WHERE id=? AND state IN ('queued','running')").get(row.id))return out({error:'Envoi Atlas en cours.'},409);
  if(b.action==='details'){
   if(!row.local_order_id&&!row.prepared_payload)await hydrateYoucan(db,String(row.remote_id));
   reconcileWebsiteDuplicates(db,storeId());assignWebsiteOrders(db,storeId());
@@ -77,13 +79,11 @@ export async function POST(req:Request){const actor=await getActor();if(!actor)r
  }
  if(b.action==='send'){
   if(row.review_status!=='confirmed')return out({error:'Seules les commandes avec le statut Confirmer peuvent être envoyées.'},409);
-  if(row.local_order_id){
-   return parcelAction(new Request(new URL('/api/orders',req.url),{method:'POST',headers:req.headers,body:JSON.stringify({action:'send',id:row.local_order_id})}));
-  }
-  const key=process.env.ATLAS_API_KEY;if(!key)return out({error:'Atlas non connecté'},409);
-  const payload=await websiteParcelPayload(row,key);
-  if(!String(payload.note??'').startsWith('YouCan #'+row.reference))payload.note=('YouCan #'+row.reference+' · '+(payload.note??'')).slice(0,1000);
-  return parcelAction(new Request(new URL('/api/orders',req.url),{method:'POST',headers:req.headers,body:JSON.stringify({action:'create',websiteOrderId:row.id,expectedWebsiteSourceAt:row.source_updated_at,payload})}));
+  if(!process.env.ATLAS_API_KEY)return out({error:'Atlas non connecté'},409);
+  if(row.local_order_id){const existing=db.prepare('SELECT tracking FROM orders WHERE id=?').get(row.local_order_id);if(existing?.tracking)return out({tracking:existing.tracking});}
+  const queued=enqueueWebsiteDispatch(db,row,actor);
+  kickWebsiteDispatch();
+  return out(queued,202);
  }
  if(b.action==='assign'&&actor.role==='admin'){if(row.local_order_id)return out({error:'Commande déjà confirmée'},409);if(!db.prepare("SELECT 1 FROM members WHERE email=? AND active=1 AND deleted_at IS NULL AND work_channel='website'").get(b.email))return out({error:'Collaboratrice introuvable'},400);db.prepare('UPDATE youcan_orders SET assigned_email=? WHERE id=? AND local_order_id IS NULL AND deleted_at IS NULL').run(b.email,b.id);return out({ok:true})}
  return out({error:'Action refusée'},403);

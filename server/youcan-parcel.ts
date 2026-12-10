@@ -10,6 +10,6 @@ export function matchWebsiteParcel(draft:any,stocks:ReturnType<typeof normalizeS
 }
 export async function websiteParcelPayload(row:any,key:string){
  if(row.prepared_payload)return JSON.parse(row.prepared_payload);
- const [stocks,cities,stores]=await Promise.all([atlasRead(key,'/stocks'),atlasRead(key,'/cities'),atlasRead(key,'/stores')]);
+ const [stocks,cities,stores]=await Promise.all([atlasRead(key,'/stocks',1),atlasRead(key,'/cities',1),atlasRead(key,'/stores',1)]);
  return matchWebsiteParcel(JSON.parse(row.payload),normalizeStocks(stocks),cities,stores);
 }
