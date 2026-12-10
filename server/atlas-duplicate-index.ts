@@ -1,0 +1,90 @@
+import {atlasFetch} from '../app/atlas-http.ts';
+import {matches,phones,products} from './phone-orders.ts';
+import {isActiveAtlasParcel} from './atlas-duplicate-check.ts';
+
+const base='https://api.atlaslivraison.com/api/external/colis';
+const MAX_AGE=10*60_000;
+type Snapshot={at:number;rows:Map<string,any>;byPhone:Map<string,any[]>};
+type State={snapshot?:Snapshot;pending?:Promise<Snapshot>};
+const globalState=globalThis as typeof globalThis & {atlasDuplicateIndexes?:Map<string,State>;atlasDuplicateIndexWorker?:boolean};
+const states=globalState.atlasDuplicateIndexes??(globalState.atlasDuplicateIndexes=new Map());
+const state=(key:string)=>{let s=states.get(key);if(!s){s={};states.set(key,s)}return s};
+export function createAtlasDuplicateIndex(fetcher=atlasFetch,now=()=>Date.now(),getState=state){
+ async function read(key:string,page:number,priority:number){
+  const r=await fetcher(base+'?'+new URLSearchParams({limit:'100',page:String(page)}),{headers:{'x-api-key':key},cache:'no-store',signal:AbortSignal.timeout(30000)},priority);
+  const j=await r.json().catch(()=>null) as any;
+  if(!r.ok||j?.success!==true||!Array.isArray(j.data))throw Error('Vérification Atlas indisponible (HTTP '+r.status+').');
+  const raw=j.totalPages??j.pagination?.totalPages;
+  const total=raw==null&&page===1&&!j.data.length?0:typeof raw==='string'&&/^\d+$/.test(raw)?Number(raw):raw;
+  if(!Number.isSafeInteger(total)||total<0||total>1000||(page<total&&!j.data.length)||(total===0&&j.data.length))throw Error('Historique Atlas incomplet.');
+  if(j.data.some((p:any)=>!p||typeof p.code!=='string'||!p.code))throw Error('Colis Atlas invalide.');
+  return {rows:j.data as any[],total};
+ }
+ function lookup(snapshot:Snapshot,candidate:any,excludeId?:string){
+  return [...new Set(phones(candidate).flatMap(phone=>snapshot.byPhone.get(phone)??[]))].filter(p=>!(excludeId&&(p.importRef===excludeId||p.reference===excludeId))&&matches(candidate,p));
+ }
+ function refresh(key:string){
+  const s=getState(key);if(s.pending)return s.pending;
+  const job=(async()=>{
+   const at=now(),rows=new Map<string,any>();
+   for(let page=1;page<=1000;page++){
+    const result=await read(key,page,0);
+    for(const p of result.rows)rows.set(p.code,p);
+    if(page>=result.total)break;
+   }
+   const byPhone=new Map<string,any[]>();
+   for(const p of rows.values())for(const phone of phones(p)){const list=byPhone.get(phone)??[];list.push(p);byPhone.set(phone,list)}
+   const snapshot={at,rows,byPhone};s.snapshot=snapshot;return snapshot;
+  })();
+  s.pending=job;void job.finally(()=>{if(s.pending===job)s.pending=undefined}).catch(()=>{});return job;
+ }
+ async function check(key:string,candidate:any,excludeId?:string){
+  if(!phones(candidate).length||!products(candidate).size)return null;
+  const s=getState(key);
+  const snapshot=s.snapshot&&now()-s.snapshot.at<=MAX_AGE?s.snapshot:await refresh(key);
+  if(now()-snapshot.at>MAX_AGE)throw Error('Historique Atlas trop ancien. Réessayez après la synchronisation.');
+  // Read the head live to include arrivals after the background snapshot.
+  // Continue until an already indexed parcel is encountered, including it.
+  const recent=new Map<string,any>();
+  for(let page=1;page<=1000;page++){
+   const result=await read(key,page,1);
+   for(const p of result.rows)recent.set(p.code,p);
+   if(page>=result.total||result.rows.some(p=>snapshot.rows.has(p.code)))break;
+  }
+  const current=[...recent.values()].find(p=>isActiveAtlasParcel(p)&&!(excludeId&&(p.importRef===excludeId||p.reference===excludeId))&&matches(candidate,p));
+  if(current)return current.code;
+  // Any known matching active parcel is checked live before deciding.
+  // Recheck only records that were active in the last completed scan.
+  for(const p of lookup(snapshot,candidate,excludeId).filter(isActiveAtlasParcel)){
+   if(recent.has(p.code))continue;
+   const r=await fetcher(base+'/'+encodeURIComponent(p.code),{headers:{'x-api-key':key},cache:'no-store',signal:AbortSignal.timeout(15000)},1);
+   const j=await r.json().catch(()=>null) as any;
+   if(!r.ok||j?.success!==true||j.data?.code!==p.code)throw Error('Impossible de vérifier un colis Atlas existant.');
+   if(isActiveAtlasParcel(j.data)&&matches(candidate,j.data))return p.code;
+  }
+  return null;
+ }
+ function cachedMatch(key:string,candidate:any){const snapshot=getState(key).snapshot;if(!snapshot||now()-snapshot.at>MAX_AGE)return null;return lookup(snapshot,candidate).find(isActiveAtlasParcel)?.code??null}
+ return {refresh,check,cachedMatch};
+}
+export const atlasDuplicateIndex=createAtlasDuplicateIndex();
+export function startAtlasDuplicateIndexWorker(){
+ const key=process.env.ATLAS_API_KEY;if(!key||globalState.atlasDuplicateIndexWorker)return;
+ globalState.atlasDuplicateIndexWorker=true;
+ const tick=async()=>{try{
+  const snapshot=await atlasDuplicateIndex.refresh(key);
+  console.info('[atlas-duplicate-index] Ready:',snapshot.rows.size,'parcels, scan ms',Date.now()-snapshot.at);
+  const {getSqlite}=await import('./sqlite');
+  const db=getSqlite().connection,store=process.env.YOUCAN_STORE_ID??'';
+  for(const row of db.prepare("SELECT id,payload FROM youcan_orders WHERE store_id=? AND hydrated=1 AND deleted_at IS NULL AND duplicate_of IS NULL AND local_order_id IS NULL").all(store)){
+   const candidate=JSON.parse(String(row.payload)),code=atlasDuplicateIndex.cachedMatch(key,candidate);
+   if(!code)continue;
+   const r=await atlasFetch(base+'/'+encodeURIComponent(code),{headers:{'x-api-key':key},cache:'no-store',signal:AbortSignal.timeout(15000)});
+   const response=await r.json().catch(()=>null) as any;
+   if(r.ok&&response?.success===true&&response.data?.code===code&&isActiveAtlasParcel(response.data)&&matches(candidate,response.data)){
+    db.prepare("UPDATE youcan_orders SET duplicate_of=? WHERE id=? AND payload=? AND duplicate_of IS NULL AND local_order_id IS NULL AND deleted_at IS NULL").run('atlas:'+code,row.id,row.payload);
+   }
+  }
+ }catch{console.warn('[atlas-duplicate-index] Refresh unavailable; will retry.')}finally{setTimeout(()=>{void tick()},15000).unref()}};
+ void tick();
+}
