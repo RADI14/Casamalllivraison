@@ -23,7 +23,7 @@ export default function DashboardAtlasMetrics({data,carrier,onSaved}:{data:Metri
  const parcel=data?.parcels?.find(x=>x.id===id)??data?.parcels?.[0];
  const label=metric==='count'?deliveredLabel:enteredLabel;
  const color=metric==='count'?'var(--overview-delivered)':'var(--overview-entered)';
- const dailyGoal=metric==='entered'?200:100;
+ const dailyGoal=wy ? (metric==='entered'?100:60) : (metric==='entered'?200:100);
  const stock=data?.inventory.stock,transit=data?.inventory.transit;
  const value=(row:Value|null|undefined)=>row?money(row.cents/100)+(row.missing?' *':''):'—';
  const total=stock&&transit&&!data?.unknown?{cents:stock.cents+transit.cents,missing:stock.missing+transit.missing}:null;
