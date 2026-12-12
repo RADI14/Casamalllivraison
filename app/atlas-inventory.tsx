@@ -24,8 +24,10 @@ export default function AtlasInventory(){
  useEffect(()=>{void update()},[]);
  function picker(s:AtlasStock){
   const sku=String(s.sku||'').trim();
-  return <label style={{display:'grid',gap:4,marginBlock:10}}>Société de livraison<select style={{padding:8,borderRadius:8,border:'1px solid #ccd5df',background:'white',color:'#173550'}} disabled={!cfg||saving||!sku} value={!cfg?'':cfg.skus.includes(sku)?'withyou':'atlas'} onChange={e=>update({sku,carrier:e.target.value})}>
-  {!cfg&&<option value="">—</option>}<option value="atlas">Atlas</option><option value="withyou" disabled={!cfg?.ready}>WithYou</option></select></label>
+  const atlas={background:'#ffda36',color:'#241e08',borderColor:'#dcaf00'},withyou={background:'#ce2029',color:'#fff',borderColor:'#ad1520'};
+  const theme=!cfg?{background:'#fff',color:'#173550',borderColor:'#ccd5df'}:cfg.skus.includes(sku)?withyou:atlas;
+  return <label style={{display:'grid',gap:4,marginBlock:10}}>Société de livraison<select style={{padding:8,borderRadius:8,border:'1px solid',fontWeight:700,...theme}} disabled={!cfg||saving||!sku} value={!cfg?'':cfg.skus.includes(sku)?'withyou':'atlas'} onChange={e=>update({sku,carrier:e.target.value})}>
+  {!cfg&&<option value="">—</option>}<option style={atlas} value="atlas">Atlas</option><option style={withyou} value="withyou" disabled={!cfg?.ready}>WithYou</option></select></label>
  }
  const totals=atlasInventoryTotals(stocks),visible=filterAtlasInventory(stocks,query,filter),number=(n:number)=>n.toLocaleString(locale);
  return <><div style={{background:'white',borderRadius:14,padding:16,marginBottom:16}}>
