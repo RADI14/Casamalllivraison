@@ -10,7 +10,7 @@ export default function CarrierPanel({mode,children}:{mode:Mode;children?:ReactN
  return <><div style={{display:'flex',gap:8,marginBottom:16,flexWrap:'wrap'}}>{['Atlas','WithYou'].map((name,i)=><button key={name} className={wy===!!i?'primary':'secondary'} style={{padding:'10px 18px',borderRadius:10}} aria-pressed={wy===!!i} onClick={()=>setWy(!!i)}>{mode==='stock'?'Stock':'Factures'} {name}</button>)}</div>
  {!wy&&mode==='stock'?children:<Records key={String(wy)} wy={wy} mode={mode}/>}</>
 }
-function Records({wy,mode}:{wy:boolean;mode:Mode}){
+export function Records({wy,mode}:{wy:boolean;mode:Mode}){
  const stock=mode==='stock',url=wy?'/api/withyou-records':'/api/atlas-receivable?view=invoices';
  const [rows,setRows]=useState<Row[]>([]),[edit,setEdit]=useState<Row|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState(''),[search,setSearch]=useState(''),[loaded,setLoaded]=useState(false);
  async function load(form?:FormData){
