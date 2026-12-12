@@ -86,6 +86,12 @@ export async function transmitOrder(id:string,user:OrderActor,atlasChecked=false
  if(p.carrier==='withyou'&&p.withyouAttempt)return out({error:'Vérifiez la référence '+id+' chez WithYou avant toute nouvelle commande.'},409);
  if(activePhoneOrder(getSqlite().connection,p,id,id))return phoneConflict();
  if(!atlasChecked){try{if(await atlasDuplicateIndex.check(key,p,id))return phoneConflict()}catch(e){return out({error:(e as Error).message},503)}}
+ if(!atlasChecked){
+  try{
+   const fresh=normalizeStocks(await atlasRead(key,'/stocks',1));
+   for(const item of orderItems({...p,items:p.stockItems}))stockSelection(fresh,item.stockId,item.quantity);
+  }catch{return out({error:'Stock insuffisant ou indisponible. Envoi bloqué.'},409)}
+ }
  const lock=await db.update(orders).set({...(p.carrier==='withyou'?{payload:JSON.stringify({...p,withyouAttempt:true})}:{}),status:'sending',error:null,updatedAt:new Date().toISOString()}).where(and(eq(orders.id,o.id),inArray(orders.status,['draft','error']))).returning();if(!lock.length)return out({error:'Un envoi est déjà en cours. Actualisez la liste.'},409);
  if(p.carrier==='withyou'){
   const saved={...p,withyouAttempt:true};
