@@ -26,4 +26,33 @@ class Prepared {
  async first(column?:string){const row=this.db.connection.prepare(this.sql).get(...this.args);return column?row?.[column]??null:row??null}
 }
 let database:SqliteDatabase|undefined;
-export function getSqlite(){if(!database){const path=process.env.SQLITE_PATH??(process.env.NODE_ENV==='production'?undefined:'.data/casamall.sqlite');if(!path)throw Error('SQLITE_PATH is required; mount a persistent Railway volume at /data.');database=new SqliteDatabase(path);database.migrate(resolve(process.cwd(),'drizzle'));database.connection.exec('BEGIN IMMEDIATE');try{const result=reconcileUpsellCommissions(database.connection,process.env.ATLAS_API_KEY);const costs=reconcilePurchaseCosts(database.connection,process.env.ATLAS_API_KEY);database.connection.exec('COMMIT');console.info('[upsell] Historical reconciliation:',JSON.stringify(result));console.info('[purchase-costs] Reconciliation:',JSON.stringify({...costs,missing:costs.missing.slice(0,50)}))}catch(e){database.connection.exec('ROLLBACK');throw e}}return database}
+export function getSqlite(){if(!database){const path=process.env.SQLITE_PATH??(process.env.NODE_ENV==='production'?undefined:'.data/casamall.sqlite');if(!path)throw Error('SQLITE_PATH is required; mount a persistent Railway volume at /data.');database=new SqliteDatabase(path);database.migrate(resolve(process.cwd(),'drizzle'));retireFailedImport(database.connection);database.connection.exec('BEGIN IMMEDIATE');try{const result=reconcileUpsellCommissions(database.connection,process.env.ATLAS_API_KEY);const costs=reconcilePurchaseCosts(database.connection,process.env.ATLAS_API_KEY);database.connection.exec('COMMIT');console.info('[upsell] Historical reconciliation:',JSON.stringify(result));console.info('[purchase-costs] Reconciliation:',JSON.stringify({...costs,missing:costs.missing.slice(0,50)}))}catch(e){database.connection.exec('ROLLBACK');throw e}}return database}
+
+// One-time local removal. Keep only the import key to prevent webhook replay.
+function retireFailedImport(db:DatabaseSync){
+ const id='ecf99428-add3-4cab-8b67-95430053ade5';
+ try{
+  db.exec('BEGIN IMMEDIATE');
+  const row=db.prepare(`SELECT y.store_id,y.remote_id FROM youcan_orders y
+    JOIN orders o ON o.id=y.local_order_id
+    WHERE y.id=? AND o.id=y.id AND y.store_id=? AND trim(y.reference,'# ' )='1911'
+    AND o.status='error' AND coalesce(o.tracking,'')=''
+    AND json_extract(o.payload,'$.carrier')='withyou'
+    AND json_extract(o.payload,'$.withyouAttempt')=1
+    AND coalesce(json_extract(o.payload,'$.withyouCode'),'')=''
+    AND NOT EXISTS (SELECT 1 FROM website_dispatch_queue WHERE id=y.id AND state<>'error')`).get(id,process.env.YOUCAN_STORE_ID??'');
+  if(!row){db.exec('ROLLBACK');console.info('[retire-import] no eligible record');return}
+  db.exec(`CREATE TABLE IF NOT EXISTS retired_imports(store_id TEXT NOT NULL, remote_id TEXT NOT NULL,PRIMARY KEY(store_id,remote_id));
+   CREATE TRIGGER IF NOT EXISTS skip_retired_import BEFORE INSERT ON youcan_orders
+   WHEN EXISTS(SELECT 1 FROM retired_imports WHERE store_id=NEW.store_id AND remote_id=NEW.remote_id)
+   BEGIN SELECT RAISE(IGNORE); END;`);
+  db.prepare('INSERT INTO retired_imports VALUES (?,?)').run(row.store_id,row.remote_id);
+  db.prepare('DELETE FROM website_dispatch_queue WHERE id=?').run(id);
+  for(const table of ['youcan_orders','orders']){
+   if(Number(db.prepare('DELETE FROM '+table+' WHERE id=?').run(id).changes)!==1)throw Error('count');
+  }
+  if(db.prepare('SELECT 1 FROM orders WHERE id=? UNION ALL SELECT 1 FROM youcan_orders WHERE id=? UNION ALL SELECT 1 FROM website_dispatch_queue WHERE id=?').get(id,id,id))throw Error('verification');
+  db.exec('COMMIT');
+  console.info('[retire-import] verified and committed one removal');
+ }catch(e){try{db.exec('ROLLBACK')}catch{}console.warn('[retire-import] skipped',String(e).slice(0,100))}
+}
