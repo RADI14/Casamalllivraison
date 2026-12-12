@@ -52,7 +52,6 @@ async function dispatchWebsiteOrders(){
   try{
    payload=matchWebsiteParcel(JSON.parse(String(row.payload)),stocks,cities,stores);
   }catch{continue;}
-  payload.note=('YouCan #'+row.reference+' · '+payload.note).slice(0,1000);
   const actor=row.assigned_email
    ?{role:'agent' as const,displayName:String(row.assignee_name),email:normalizeEmail(String(row.assigned_email))}
    :{role:'admin' as const,displayName:'FastLivraison',email:normalizeEmail(process.env.OWNER_EMAIL!)};

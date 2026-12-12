@@ -19,7 +19,6 @@ async function dispatch(db:DatabaseSync,job:any){
  if(row.local_order_id)response=await transmitOrder(String(row.local_order_id),actor);
  else{
   const payload=await websiteParcelPayload(row,key);
-  if(!String(payload.note??'').startsWith('YouCan #'+row.reference))payload.note=('YouCan #'+row.reference+' · '+(payload.note??'')).slice(0,1000);
   response=await createOrder({websiteOrderId:row.id,expectedWebsiteSourceAt:row.source_updated_at,payload},actor);
  }
  const result=await response.json() as any;
