@@ -30,7 +30,7 @@ export default function AtlasInventory(){
  const totals=atlasInventoryTotals(stocks),visible=filterAtlasInventory(stocks,query,filter),number=(n:number)=>n.toLocaleString(locale);
  return <><div style={{background:'white',borderRadius:14,padding:16,marginBottom:16}}>
  <strong>Transporteur par SKU · nouvelles commandes</strong>
- <p>Le stock disponible reste celui d’Atlas. Préparez les colis WithYou séparément. Suivi sur WithYou.</p>
+ <p>Quantités fournies par Atlas. Changer de transporteur ne transfère pas le stock. Les commandes restent soumises au contrôle du stock Atlas.</p>
  {cfg&&<details open={!cfg.ready}><summary>WithYou · {cfg.ready?'Accès enregistrés':'Configurer les accès API'}</summary>
  <form autoComplete="off" style={{display:'flex',gap:10,flexWrap:'wrap',paddingTop:10}} onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const data=new FormData(form);void update({action:'connect',key:data.get('key'),token:data.get('token')});form.reset()}}>
  <input type="password" name="key" placeholder="KEY WithYou" required/><input type="password" name="token" placeholder="TOKEN WithYou" required/><button type="submit" disabled={saving}>Enregistrer les accès</button></form></details>}

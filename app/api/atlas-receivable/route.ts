@@ -63,6 +63,11 @@ async function list<T>(key: string, path: string) {
  }
 }
 
+function invoiceSummary(i:Invoice){
+ const r=i as Invoice & Record<string,unknown>;
+ const value=(...names:string[])=>{for(const n of names){const v=r[n];if(typeof v==='number'||typeof v==='string'&&v.trim())return String(v)}return ''};
+ return {ref:value('code','reference','number','id'),date:value('createdAt','date'),updated:i.updatedAt,count:i.colisCount,amount:value('netAmount','totalNet','montantNet','amount','montant','totalAmount','total'),status:value('statusName','stateName','status','etat')};
+}
 function cents(value: unknown) {
  if ((typeof value !== 'string' && typeof value !== 'number') ||
      !/^-?\d+(\.\d{1,2})?$/.test(String(value))) throw new Error('Invalid Atlas amount');
@@ -114,11 +119,18 @@ async function calculate(key: string): Promise<Snapshot> {
  return {asOf, count: seen.size, grossCents, feesCents, netCents: grossCents - feesCents};
 }
 
-export async function GET() {
+export async function GET(req:Request) {
  if ((await getActor())?.role !== 'admin') {
   return Response.json({error: 'Accès administrateur requis'},{status: 403});
  }
  const key = process.env.ATLAS_API_KEY;
+ if(new URL(req.url).searchParams.get('view')==='invoices'){
+  if(!key)return Response.json({error:'Atlas non connecté'},{status:503});
+  try{
+   const rows=await list<Invoice>(key,'/factures?type=FAC');
+   return Response.json({rows:rows.filter(i=>i.type==='FAC').map(invoiceSummary)},{headers:{'Cache-Control':'private, no-store'}});
+  }catch{return Response.json({error:'Factures Atlas indisponibles'},{status:502})}
+ }
  if (key && !refresh && Date.now() >= retryAt) {
   const db = getSqlite().connection;
   const scope = createHash('sha256').update(key).digest('hex');
