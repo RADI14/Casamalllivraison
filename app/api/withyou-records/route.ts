@@ -18,8 +18,10 @@ export async function POST(req:Request){
  const field=(k:string)=>typeof b[k]==='string'?String(b[k]).trim():'';
  const kind=field('kind'),ref=field('ref').toUpperCase(),name=field('name'),amount=field('amount').replace(',','.'),issued=field('issued'),paid=field('paid');
  const date=(s:string)=>/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&new Date(s).toISOString().startsWith(s);
- if(!ref||ref.length>120||name.length>250||!['stock','invoice'].includes(kind))return fail(400);
- if(kind==='stock'?(!name||!/^\d{1,9}$/.test(amount)||issued||paid):(!/^-?\d{1,9}(\.\d{1,2})?$/.test(amount)||!date(issued)||paid&&(!date(paid)||paid<issued)))return fail(400);
+ if(!ref||ref.length>120||name.length>250||!['stock','invoice','balance'].includes(kind))return fail(400);
+ if(kind==='balance'){
+  if(ref!=='UNBILLED'||issued||paid||!/^\d{1,9}$/.test(name)||!(/^-?\d{1,9}(\.\d{1,2})?$/.test(amount))||Number(name)===0&&Number(amount)!==0)return fail(400);
+ }else if(kind==='stock'?(!name||!/^\d{1,9}$/.test(amount)||issued||paid):(!/^-?\d{1,9}(\.\d{1,2})?$/.test(amount)||!date(issued)||paid&&(!date(paid)||paid<issued)))return fail(400);
  const units=Math.round(Number(amount)*(kind==='stock'?1:100));
  const db=records(),updated=new Date().toISOString();
  const result=db.prepare('INSERT INTO wy_records(kind,ref,name,units,issued,paid,updated) VALUES(?,?,?,?,?,?,?) ON CONFLICT(kind,ref) DO UPDATE SET name=excluded.name,units=excluded.units,issued=excluded.issued,paid=excluded.paid,updated=excluded.updated WHERE wy_records.updated=?').run(kind,ref,name,units,issued,paid,updated,field('version'));

@@ -1,6 +1,6 @@
 'use client';
 import {useState,useEffect,type ReactNode} from 'react';
-import AtlasReceivable from './atlas-receivable';
+import AtlasReceivable,{WithYouBalance} from './atlas-receivable';
 type Mode='invoice'|'stock';
 type Row={kind?:Mode;ref:string;name?:string;units:number;issued:string;paid:string;updated:string;count?:number;amount?:string;status?:string;date?:string};
 const money=(c:number)=>(c/100).toLocaleString('fr-MA',{minimumFractionDigits:2,maximumFractionDigits:2})+' DH';
@@ -10,7 +10,7 @@ export default function CarrierPanel({mode,children}:{mode:Mode;children?:ReactN
  return <><div style={{display:'flex',gap:8,marginBottom:16,flexWrap:'wrap'}}>{['Atlas','WithYou'].map((name,i)=><button key={name} className={wy===!!i?'primary':'secondary'} style={{padding:'10px 18px',borderRadius:10}} aria-pressed={wy===!!i} onClick={()=>setWy(!!i)}>{mode==='stock'?'Stock':'Factures'} {name}</button>)}</div>
  {!wy&&mode==='stock'?children:<Records key={String(wy)} wy={wy} mode={mode}/>}</>
 }
-export function Records({wy,mode}:{wy:boolean;mode:Mode}){
+function Records({wy,mode}:{wy:boolean;mode:Mode}){
  const stock=mode==='stock',url=wy?'/api/withyou-records':'/api/atlas-receivable?view=invoices';
  const [rows,setRows]=useState<Row[]>([]),[edit,setEdit]=useState<Row|null>(null),[busy,setBusy]=useState(true),[error,setError]=useState(''),[search,setSearch]=useState(''),[loaded,setLoaded]=useState(false);
  async function load(form?:FormData){
@@ -27,7 +27,7 @@ export function Records({wy,mode}:{wy:boolean;mode:Mode}){
  const sum=(paid:boolean)=>visible.reduce((n,r)=>n+(!!r.paid===paid?r.units:0),0);
  return <section style={{background:'white',padding:18,borderRadius:16,minWidth:0}}>
  <div className="module-toolbar"><h2>{stock?'Stock':'Factures'} {wy?'WithYou':'Atlas'}</h2><button disabled={busy} onClick={()=>load()}>Actualiser</button></div>
- {wy?<><p>Registre manuel · <a style={{color:'#1557a9',textDecoration:'underline'}} target="_blank" rel="noreferrer" href={'https://app.withyou.ma/'+(stock?'article':'mesfacturevendeur')}>Ouvrir {stock?'Articles':'Mes factures'} sur WithYou ↗</a></p>
+ {wy&&!stock&&<WithYouBalance/>}{wy?<><p>Registre manuel · <a style={{color:'#1557a9',textDecoration:'underline'}} target="_blank" rel="noreferrer" href={'https://app.withyou.ma/'+(stock?'article':'mesfacturevendeur')}>Ouvrir {stock?'Articles':'Mes factures'} sur WithYou ↗</a></p>
  <p>{stock?'Saisissez la quantité réelle à chaque changement. Aucun mouvement automatique ni transfert depuis Atlas.':'Saisissez chaque facture et sa date de versement après règlement.'}</p>
  <button className="primary" disabled={busy} onClick={()=>setEdit({ref:'',units:0,issued:'',paid:'',updated:''})}>{stock?'+ Ajouter un article':'+ Ajouter une facture'}</button>
  {edit&&<form key={edit.ref} style={{display:'flex',flexWrap:'wrap',alignItems:'end',gap:12,paddingBlock:18}} onSubmit={e=>{e.preventDefault();void load(new FormData(e.currentTarget))}}>
