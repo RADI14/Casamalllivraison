@@ -32,7 +32,7 @@ export default function DashboardAtlasMetrics({data,carrier,onSaved}:{data:Metri
  const shareLabel=stockShare===null?'':L('Stock ','Stock ','الستوك ')+Math.round(stockShare)+'% · '+L('Transit ','Transit ','الترانزيت ')+(100-Math.round(stockShare))+'%';
  return <div className="settings-card dashboard-atlas-metrics" role="region" aria-label={carrier}>
   <section>
-   <h2><span style={{color:wy?"#24be95":"#619ef9"}}>{carrier}</span> · {L('Commandes · 7 derniers jours','Orders · Last 7 days','الطلبات · آخر 7 أيام')}</h2>
+   <h2><span style={{color:wy?"#24be95":"#619ef9"}}>{carrier}</span> · {L('Commandes · 10 derniers jours','Orders · Last 10 days','الطلبات · آخر 10 أيام')}</h2>
    <div className="overview-week-legend" role="group" aria-label={L('Afficher','Show','عرض')}>
     <button type="button" className="overview-entered-key" aria-pressed={metric==='entered'} onClick={()=>setMetric('entered')}>{enteredLabel}</button>
     <button type="button" className="overview-delivered-key" aria-pressed={metric==='count'} onClick={()=>setMetric('count')}>{deliveredLabel}</button>
