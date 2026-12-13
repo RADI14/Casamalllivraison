@@ -53,6 +53,15 @@ export function reconcileWebsiteDuplicates(db:DatabaseSync,store:string){
   const eligible=(row:any)=>!row.local_order_id&&!decode(row.payload).blocked;
   const seen=parcels.map(o=>({key:'order:'+o.id,p:decode(o.payload)}));
   const original=new Map([...seen,...rows.filter(eligible).map(r=>({key:'website:'+r.id,p:websiteIdentity(r)}))].map(o=>[o.key,o.p]));
+  // Preserve the earliest matching blocker across both phone fields.
+  const index=new Map<string,number>();
+  function candidates(p:any){
+   const ids:string[]=[];
+   const keys=products(p);
+   for(const phone of phones(p))for(const key of keys)ids.push(phone+'|'+key);
+   return ids;
+  }
+  seen.forEach(({p},i)=>{for(const id of candidates(p))if(!index.has(id))index.set(id,i)});
   let count=0;
   for(const row of rows){
    if(!eligible(row))continue;
@@ -62,9 +71,12 @@ export function reconcileWebsiteDuplicates(db:DatabaseSync,store:string){
     if(!blocker||!products(p).size||!products(blocker).size||overlap(products(p),products(blocker)))continue;
     db.prepare('UPDATE youcan_orders SET duplicate_of=NULL WHERE id=? AND local_order_id IS NULL AND duplicate_of IS NOT NULL').run(row.id);
    }
-   const duplicate=seen.find(o=>matches(p,o.p));
+   const ids=candidates(p);
+   let first=seen.length;
+   for(const id of ids)first=Math.min(first,index.get(id)??seen.length);
+   const duplicate=seen[first];
    if(duplicate){db.prepare('UPDATE youcan_orders SET duplicate_of=? WHERE id=? AND local_order_id IS NULL AND duplicate_of IS NULL').run(duplicate.key,row.id);count++;}
-   else seen.push({key:'website:'+row.id,p});
+   else {for(const id of ids)index.set(id,seen.length);seen.push({key:'website:'+row.id,p});}
   }
   db.exec('COMMIT');return count;
  }catch(e){db.exec('ROLLBACK');throw e}
