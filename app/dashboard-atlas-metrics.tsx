@@ -24,7 +24,7 @@ export default function DashboardAtlasMetrics({data,carrier,onSaved}:{data:Metri
  const label=metric==='count'?deliveredLabel:enteredLabel;
  const color=metric==='count'?'var(--overview-delivered)':'var(--overview-entered)';
  const days=data?.dailyDeliveries.slice(0,10);
- const average=days?.length===10?days.reduce((sum,row)=>sum+row[metric],0)/10:null;
+ const average=days?.length===10?Math.floor(days.reduce((sum,row)=>sum+row[metric],0)/10):null;
  const atlasEnteredGoal=200, atlasDeliveryGoal=120;
  const dailyGoal=wy ? (metric==='entered'?100:60) : (metric==='entered'?atlasEnteredGoal:atlasDeliveryGoal);
  const stock=data?.inventory.stock,transit=data?.inventory.transit;
@@ -40,7 +40,7 @@ export default function DashboardAtlasMetrics({data,carrier,onSaved}:{data:Metri
     <button type="button" className="overview-delivered-key" aria-pressed={metric==='count'} onClick={()=>setMetric('count')}>{deliveredLabel}</button>
     <span aria-live="polite" style={{marginInlineStart:"auto",whiteSpace:"nowrap",fontSize:13,fontWeight:600}}>
      {L('Moy. / jour','Avg. / day','المعدل اليومي')}{' '}
-     <strong style={{color,fontSize:16,fontVariantNumeric:'tabular-nums'}}>{average===null?'—':average.toLocaleString(locale,{maximumFractionDigits:1})}</strong>
+     <strong style={{color,fontSize:16,fontVariantNumeric:'tabular-nums'}}>{average===null?'—':average.toLocaleString(locale)}</strong>
     </span>
    </div>
    <ul className="overview-week">
