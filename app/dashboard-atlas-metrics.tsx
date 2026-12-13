@@ -17,7 +17,7 @@ export default function DashboardAtlasMetrics({data,carrier,onSaved}:{data:Metri
  const L=(fr:string,en:string,ar:string)=>language==='ar'?ar:language==='en'?en:fr;
  const deliveredLabel=L('Livrées','Delivered','تسلّمو');
  const enteredLabel=L('Saisies','Entered','تسجلو');
- const [metric,setMetric]=useState<'count'|'entered'>('count');
+ const [metric,setMetric]=useState<'count'|'entered'>('entered');
  const wy=carrier==='WithYou';
  const [id,select]=useState(''),[busy,setBusy]=useState(false),[note,setNote]=useState('');
  const parcel=data?.parcels?.find(x=>x.id===id)??data?.parcels?.[0];
@@ -34,8 +34,8 @@ export default function DashboardAtlasMetrics({data,carrier,onSaved}:{data:Metri
   <section>
    <h2><span style={{color:wy?"#24be95":"#619ef9"}}>{carrier}</span> · {L('Commandes · 7 derniers jours','Orders · Last 7 days','الطلبات · آخر 7 أيام')}</h2>
    <div className="overview-week-legend" role="group" aria-label={L('Afficher','Show','عرض')}>
-    <button type="button" className="overview-delivered-key" aria-pressed={metric==='count'} onClick={()=>setMetric('count')}>{deliveredLabel}{!wy&&` · ${L('Objectif','Target','الهدف')} ${atlasDeliveryGoal}`}</button>
     <button type="button" className="overview-entered-key" aria-pressed={metric==='entered'} onClick={()=>setMetric('entered')}>{enteredLabel}</button>
+    <button type="button" className="overview-delivered-key" aria-pressed={metric==='count'} onClick={()=>setMetric('count')}>{deliveredLabel}</button>
    </div>
    <ul className="overview-week">
     {data?.dailyDeliveries.map(row=><li key={row.date}>
