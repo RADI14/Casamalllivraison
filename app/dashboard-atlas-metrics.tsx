@@ -23,6 +23,8 @@ export default function DashboardAtlasMetrics({data,carrier,onSaved}:{data:Metri
  const parcel=data?.parcels?.find(x=>x.id===id)??data?.parcels?.[0];
  const label=metric==='count'?deliveredLabel:enteredLabel;
  const color=metric==='count'?'var(--overview-delivered)':'var(--overview-entered)';
+ const days=data?.dailyDeliveries.slice(0,10);
+ const average=days?.length===10?days.reduce((sum,row)=>sum+row[metric],0)/10:null;
  const atlasEnteredGoal=200, atlasDeliveryGoal=120;
  const dailyGoal=wy ? (metric==='entered'?100:60) : (metric==='entered'?atlasEnteredGoal:atlasDeliveryGoal);
  const stock=data?.inventory.stock,transit=data?.inventory.transit;
@@ -33,9 +35,13 @@ export default function DashboardAtlasMetrics({data,carrier,onSaved}:{data:Metri
  return <div className="settings-card dashboard-atlas-metrics" role="region" aria-label={carrier}>
   <section>
    <h2><span style={{color:wy?"#24be95":"#619ef9"}}>{carrier}</span> · {L('Commandes · 10 derniers jours','Orders · Last 10 days','الطلبات · آخر 10 أيام')}</h2>
-   <div className="overview-week-legend" role="group" aria-label={L('Afficher','Show','عرض')}>
+   <div className="overview-week-legend" style={{flexWrap:"wrap",alignItems:"center"}} role="group" aria-label={L('Afficher','Show','عرض')}>
     <button type="button" className="overview-entered-key" aria-pressed={metric==='entered'} onClick={()=>setMetric('entered')}>{enteredLabel}</button>
     <button type="button" className="overview-delivered-key" aria-pressed={metric==='count'} onClick={()=>setMetric('count')}>{deliveredLabel}</button>
+    <span aria-live="polite" style={{marginInlineStart:"auto",whiteSpace:"nowrap",fontSize:13,fontWeight:600}}>
+     {L('Moy. / jour','Avg. / day','المعدل اليومي')}{' '}
+     <strong style={{color,fontSize:16,fontVariantNumeric:'tabular-nums'}}>{average===null?'—':average.toLocaleString(locale,{maximumFractionDigits:1})}</strong>
+    </span>
    </div>
    <ul className="overview-week">
     {data?.dailyDeliveries.map(row=><li key={row.date}>
