@@ -23,7 +23,9 @@ export default function DashboardAtlasMetrics({data,carrier,onSaved}:{data:Metri
  const parcel=data?.parcels?.find(x=>x.id===id)??data?.parcels?.[0];
  const label=metric==='count'?deliveredLabel:enteredLabel;
  const color=metric==='count'?'var(--overview-delivered)':'var(--overview-entered)';
- const dailyGoal=wy ? (metric==='entered'?100:60) : (metric==='entered'?150:90);
+ const atlasEnteredGoal=200, atlasDeliveryPercent=60;
+ const atlasDeliveryGoal=Math.round(atlasEnteredGoal*atlasDeliveryPercent/100);
+ const dailyGoal=wy ? (metric==='entered'?100:60) : (metric==='entered'?atlasEnteredGoal:atlasDeliveryGoal);
  const stock=data?.inventory.stock,transit=data?.inventory.transit;
  const value=(row:Value|null|undefined)=>row?money(row.cents/100)+(row.missing?' *':''):'—';
  const total=stock&&transit&&!data?.unknown?{cents:stock.cents+transit.cents,missing:stock.missing+transit.missing}:null;
@@ -33,7 +35,7 @@ export default function DashboardAtlasMetrics({data,carrier,onSaved}:{data:Metri
   <section>
    <h2><span style={{color:wy?"#24be95":"#619ef9"}}>{carrier}</span> · {L('Commandes · 7 derniers jours','Orders · Last 7 days','الطلبات · آخر 7 أيام')}</h2>
    <div className="overview-week-legend" role="group" aria-label={L('Afficher','Show','عرض')}>
-    <button type="button" className="overview-delivered-key" aria-pressed={metric==='count'} onClick={()=>setMetric('count')}>{deliveredLabel}</button>
+    <button type="button" className="overview-delivered-key" aria-pressed={metric==='count'} onClick={()=>setMetric('count')}>{deliveredLabel}{!wy&&` · ${L('Objectif','Target','الهدف')} ${atlasDeliveryGoal} (${atlasDeliveryPercent}%)`}</button>
     <button type="button" className="overview-entered-key" aria-pressed={metric==='entered'} onClick={()=>setMetric('entered')}>{enteredLabel}</button>
    </div>
    <ul className="overview-week">
