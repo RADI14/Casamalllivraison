@@ -11,12 +11,12 @@ async function alerts(req?:Request){
  if(req){
   const body=await req.json().catch(()=>null) as {id?:number}|null;
   const id=body?.id;
-  if(typeof id!=='number'||!Number.isSafeInteger(id)||!db.prepare("SELECT 1 FROM stock_gains WHERE id=? AND scope IN (?,'withyou')").get(id,scope))return Response.json({},{status:400});
+  if(typeof id!=='number'||!Number.isSafeInteger(id)||!db.prepare("SELECT 1 FROM stock_gains WHERE id=? AND scope=?").get(id,scope))return Response.json({},{status:400});
   db.prepare('INSERT INTO stock_alert_reads VALUES(?,?) ON CONFLICT(email) DO UPDATE SET last_id=max(last_id,excluded.last_id)').run(user.email,id);
  }
  const read=Number(db.prepare('SELECT last_id FROM stock_alert_reads WHERE email=?').get(user.email)?.last_id??0);
- const rows=db.prepare("SELECT id,sku,name,observed,after_qty-before_qty AS gain,CASE WHEN scope='withyou' THEN 'WithYou' ELSE 'Atlas' END AS carrier FROM stock_gains WHERE scope IN (?,'withyou') ORDER BY id DESC LIMIT 50").all(scope);
- const count=db.prepare("SELECT count(*) AS n FROM stock_gains WHERE id>? AND scope IN (?,'withyou')").get(read,scope)?.n;
+ const rows=db.prepare("SELECT id,sku,name,observed,after_qty-before_qty AS gain,'Atlas' AS carrier FROM stock_gains WHERE scope=? ORDER BY id DESC LIMIT 50").all(scope);
+ const count=db.prepare("SELECT count(*) AS n FROM stock_gains WHERE id>? AND scope=?").get(read,scope)?.n;
  return Response.json({read,rows,count},{headers:{'Cache-Control':'private, no-store'}});
 }
 export async function GET(){return alerts()}

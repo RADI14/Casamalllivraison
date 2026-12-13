@@ -4,7 +4,7 @@ import {getSqlite} from '../../../server/sqlite';
 export async function GET(req:Request){
  if((await getActor())?.role!=='admin')return Response.json({},{status:403});
  const params=new URL(req.url).searchParams;
- const scope=params.get('carrier')==='withyou'?'withyou':createHash('sha256').update(process.env.ATLAS_API_KEY||'').digest('hex');
+ const scope=createHash('sha256').update(process.env.ATLAS_API_KEY||'').digest('hex');
  const q=(params.get('q')||'').trim().slice(0,120);
  const limit=Math.max(5,Math.min(5000,Number.parseInt(params.get('limit')||'5',10)||5));
  const db=getSqlite().connection;

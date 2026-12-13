@@ -7,31 +7,26 @@ type Value = {cents:number;missing:number};
 type Metrics = {
  dailyDeliveries:{date:string;count:number;entered:number}[];
  undated:number;
- unknown?:number;
- parcels?:{id:string;ref:string;created:string;state:string;date:string}[];
  inventory:{stock:Value|null;stockAsOf?:number;transit:Value};
 };
 
-export default function DashboardAtlasMetrics({data,carrier,onSaved}:{data:Metrics|null;carrier:string;onSaved?:()=>void}){
+export default function DashboardAtlasMetrics({data}:{data:Metrics|null}){
  const {language,money,locale}=useI18n();
  const L=(fr:string,en:string,ar:string)=>language==='ar'?ar:language==='en'?en:fr;
  const deliveredLabel=L('Livrées','Delivered','تسلّمو');
  const enteredLabel=L('Saisies','Entered','تسجلو');
  const [metric,setMetric]=useState<'count'|'entered'>('count');
- const wy=carrier==='WithYou';
- const [id,select]=useState(''),[busy,setBusy]=useState(false),[note,setNote]=useState('');
- const parcel=data?.parcels?.find(x=>x.id===id)??data?.parcels?.[0];
  const label=metric==='count'?deliveredLabel:enteredLabel;
  const color=metric==='count'?'var(--overview-delivered)':'var(--overview-entered)';
- const dailyGoal=wy ? (metric==='entered'?100:60) : (metric==='entered'?200:100);
+ const dailyGoal=metric==='entered'?200:100;
  const stock=data?.inventory.stock,transit=data?.inventory.transit;
  const value=(row:Value|null|undefined)=>row?money(row.cents/100)+(row.missing?' *':''):'—';
- const total=stock&&transit&&!data?.unknown?{cents:stock.cents+transit.cents,missing:stock.missing+transit.missing}:null;
+ const total=stock&&transit?{cents:stock.cents+transit.cents,missing:stock.missing+transit.missing}:null;
  const stockShare=total&&total.cents>0&&!total.missing?stock!.cents/total.cents*100:null;
  const shareLabel=stockShare===null?'':L('Stock ','Stock ','الستوك ')+Math.round(stockShare)+'% · '+L('Transit ','Transit ','الترانزيت ')+(100-Math.round(stockShare))+'%';
- return <div className="settings-card dashboard-atlas-metrics" role="region" aria-label={carrier}>
+ return <div className="settings-card dashboard-atlas-metrics">
   <section>
-   <h2><span style={{color:wy?"#24be95":"#619ef9"}}>{carrier}</span> · {L('Commandes · 7 derniers jours','Orders · Last 7 days','الطلبات · آخر 7 أيام')}</h2>
+   <h2>{L('Commandes · 7 derniers jours','Orders · Last 7 days','الطلبات · آخر 7 أيام')}</h2>
    <div className="overview-week-legend" role="group" aria-label={L('Afficher','Show','عرض')}>
     <button type="button" className="overview-delivered-key" aria-pressed={metric==='count'} onClick={()=>setMetric('count')}>{deliveredLabel}</button>
     <button type="button" className="overview-entered-key" aria-pressed={metric==='entered'} onClick={()=>setMetric('entered')}>{enteredLabel}</button>
@@ -54,30 +49,12 @@ export default function DashboardAtlasMetrics({data,carrier,onSaved}:{data:Metri
     <small>{shareLabel}</small>
    </div>}
    <dl>
-    <div><dt>{L('Stock '+carrier+' disponible','Available '+carrier+' stock','الستوك المتوفر فـ '+carrier)}</dt><dd>{value(stock)}</dd></div>
-    <div><dt>{L('Colis en transit','Parcels in transit','الكوليات فطريق التوصيل')}</dt><dd>{data?.unknown&&!transit?.cents&&!transit?.missing?'—':value(transit)+(data?.unknown?' *':'')}</dd></div>
+    <div><dt>{L('Stock Atlas disponible','Available Atlas stock','الستوك المتوفر فـ Atlas')}</dt><dd>{value(stock)}</dd></div>
+    <div><dt>{L('Colis en transit','Parcels in transit','الكوليات فطريق التوصيل')}</dt><dd>{value(transit)}</dd></div>
     <div><dt>{L('Total stock + transit','Total stock + transit','مجموع الستوك والترانزيت')}</dt><dd>{value(total)}</dd></div>
    </dl>
    {!!(stock?.missing||transit?.missing)&&<small>* {L('Valeur partielle. Coûts manquants','Partial value. Missing costs','قيمة جزئية. أثمان الشراء ناقصة')} ({stock?.missing??0} stock · {transit?.missing??0} transit)</small>}
-   {data?.inventory.stockAsOf&&<small>{carrier} · {new Date(data.inventory.stockAsOf).toLocaleString(locale,{timeZone:'Africa/Casablanca'})}</small>}
-   {wy&&data&&<>
-    <small>{data.inventory.stock?'Stock saisi manuellement':'Stock non renseigné'} · Statuts manuels</small>
-    {!!data.unknown&&<small>* {data.unknown} colis à vérifier. Livraisons et transit incomplets.</small>}
-    {parcel&&<details style={{marginTop:10}}>
-     <summary style={{cursor:'pointer'}}>Renseigner le suivi WithYou</summary>
-     <select style={{maxWidth:'100%',marginBlock:8}} aria-label="Colis WithYou" value={parcel.id} onChange={e=>{select(e.target.value);setNote('')}}>{data.parcels?.map(x=><option key={x.id} value={x.id}>{x.state?'':'• '}{x.ref} · {x.created}</option>)}</select>
-     <form key={parcel.id+parcel.state+parcel.date} style={{display:'grid',gap:6}} onSubmit={async e=>{
-      e.preventDefault();const fields=new FormData(e.currentTarget);setBusy(true);setNote('');
-      try{const r=await fetch('/api/simple-dashboard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:parcel.id,state:fields.get('state'),date:fields.get('date')})});
-       if(!r.ok)throw Error();setNote('Suivi enregistré pour le tableau de bord.');onSaved?.()
-      }catch{setNote('Vérifiez le statut et la date de livraison.')}finally{setBusy(false)}
-     }}>
-      <select name="state" aria-label="Statut WithYou" defaultValue={parcel.state}><option value="">À vérifier</option><option value="transit">En transit</option><option value="delivered">Livré</option><option value="closed">Annulé / retourné / hors transit</option></select>
-      <label>Date de livraison <input type="date" min={parcel.created} max={data.dailyDeliveries[0]?.date} name="date" defaultValue={parcel.date}/></label>
-      <button disabled={busy} className="primary">Enregistrer</button><small role="status">{note}</small>
-     </form>
-    </details>}
-   </>}
+   {data?.inventory.stockAsOf&&<small>Atlas · {new Date(data.inventory.stockAsOf).toLocaleString(locale,{timeZone:'Africa/Casablanca'})}</small>}
   </section>
  </div>;
 }

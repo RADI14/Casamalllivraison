@@ -2,7 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {RefreshCw,Truck,Package,Wallet,Users,TrendingUp,Plus} from 'lucide-react';
 import {useI18n} from './i18n';
-import AtlasReceivable,{WithYouBalance} from './atlas-receivable';
+import AtlasReceivable from './atlas-receivable';
 import DashboardAtlasMetrics from './dashboard-atlas-metrics';
 import type {productDeliveryRates} from './product-delivery-rates';
 import OrderCommissionPayment from './order-commission-payment';
@@ -57,7 +57,7 @@ export default function AdminDashboard({connected,onSync,onFinance,onPaymentSave
  </section>
  <section className="overview-section">
   <h2>{L('Atlas et stock','Atlas and inventory','Atlas والستوك')}</h2>
-  <div className="dashboard-atlas-summary"><AtlasReceivable/><DashboardAtlasMetrics carrier="Atlas" data={data?.atlas??null}/></div><div className="dashboard-atlas-summary"><WithYouBalance/><DashboardAtlasMetrics carrier="WithYou" data={data?.withyou??null} onSaved={()=>setRefresh(v=>v+1)}/></div>
+  <div className="dashboard-atlas-summary"><AtlasReceivable/><DashboardAtlasMetrics data={data}/></div>
   <details className="overview-product-rates">
    <summary>{L('Delivery % par produit','Delivery rate by product','نسبة التوصيل حسب المنتج')}{data?.tableMonth&&<> · {data.tableMonth}</>}</summary>
    {rates.length?<div className="overview-product-rates-scroll" tabIndex={0}

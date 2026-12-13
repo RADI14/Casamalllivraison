@@ -1,4 +1,4 @@
-import {carrier,ship} from './carriers';
+
 import {and,eq,inArray} from 'drizzle-orm';
 import {atlasFetch} from '../app/atlas-http';
 import {localPhone} from '../app/morocco-phone';
@@ -58,8 +58,8 @@ export async function createOrder(b:any,user:OrderActor,auto?:{enabledSince:stri
  // Check and reserve the phone/product pair in one SQLite write transaction, before contacting Atlas.
  sql.exec('BEGIN IMMEDIATE');
  try{
-  p.carrier=carrier(sql,p.stockItems);
-  if(p.carrier==='withyou'&&p.change)throw Error('Échange WithYou non disponible.');
+
+
   if(siteOrder&&user.role==='agent'&&!sql.prepare("SELECT 1 FROM members WHERE email=? AND active=1 AND deleted_at IS NULL AND work_channel='website'").get(user.email)){sql.exec('ROLLBACK');return out({error:'Accès Website non autorisé'},403)}
   if(activePhoneOrder(sql,p,siteOrder?.id)){sql.exec('ROLLBACK');return phoneConflict()}
   if(siteOrder){const current=sql.prepare('SELECT assigned_email,local_order_id,review_status,source_updated_at,payload,duplicate_of,deleted_at,prepared_payload FROM youcan_orders WHERE id=?').get(siteOrder.id);if(!current||current.deleted_at||current.duplicate_of||current.local_order_id||current.review_status!==reviewStatus||auto&&(current.assigned_email!==auto.assignedEmail||current.prepared_payload||!sql.prepare('SELECT 1 FROM website_auto_dispatch WHERE store_id=? AND enabled_since=?').get(siteOrder.store_id,auto.enabledSince))||current.source_updated_at!==siteOrder.source_updated_at||current.payload!==siteOrder.payload||user.role!=='admin'&&current.assigned_email!==user.email){sql.exec('ROLLBACK');return out({error:'Commande site modifiée. Actualisez la liste.'},409)}}
@@ -81,9 +81,9 @@ export async function transmitOrder(id:string,user:OrderActor,atlasChecked=false
  const db=getDb();
  const key=(env as unknown as Record<string,string>).ATLAS_API_KEY;if(!key)return out({error:'API Atlas non configurée. La commande reste enregistrée.'},409);
  const [o]=await db.select().from(orders).where(eq(orders.id,id));if(!o||!canAccessOrder(user,o))return out({error:'Commande introuvable'},404);if(o.tracking)return out({tracking:o.tracking});
- const p=JSON.parse(o.payload);if(user.role!=='admin'&&(!Array.isArray(p.stockItems)||!p.stockItems.length||p.stockItems.some((s:any)=>!canUseStock(user,s.stockId))))return out({error:'Produit non autorisé pour ce compte.'},403);if(!p.cityId)return out({error:'Cette commande n’a pas de ville Atlas associée. Le rattachement des brouillons sera disponible après connexion Atlas.'},409);
- if(p.carrier==='withyou'&&p.withyouCode)return out({tracking:p.withyouCode,carrier:'withyou'});
- if(p.carrier==='withyou'&&p.withyouAttempt)return out({error:'Vérifiez la référence '+id+' chez WithYou avant toute nouvelle commande.'},409);
+ const p=JSON.parse(o.payload);if(p.carrier==='withyou'||p.withyouCode||p.withyouAttempt)return out({error:'Ancien envoi externe. Retransmission bloquée.'},409);if(user.role!=='admin'&&(!Array.isArray(p.stockItems)||!p.stockItems.length||p.stockItems.some((s:any)=>!canUseStock(user,s.stockId))))return out({error:'Produit non autorisé pour ce compte.'},403);if(!p.cityId)return out({error:'Cette commande n’a pas de ville Atlas associée. Le rattachement des brouillons sera disponible après connexion Atlas.'},409);
+
+
  if(activePhoneOrder(getSqlite().connection,p,id,id))return phoneConflict();
  if(!atlasChecked){try{if(await atlasDuplicateIndex.check(key,p,id))return phoneConflict()}catch(e){return out({error:(e as Error).message},503)}}
  if(!atlasChecked){
@@ -92,19 +92,7 @@ export async function transmitOrder(id:string,user:OrderActor,atlasChecked=false
    for(const item of orderItems({...p,items:p.stockItems}))stockSelection(fresh,item.stockId,item.quantity);
   }catch{return out({error:'Stock insuffisant ou indisponible. Envoi bloqué.'},409)}
  }
- const lock=await db.update(orders).set({...(p.carrier==='withyou'?{payload:JSON.stringify({...p,withyouAttempt:true})}:{}),status:'sending',error:null,updatedAt:new Date().toISOString()}).where(and(eq(orders.id,o.id),inArray(orders.status,['draft','error']))).returning();if(!lock.length)return out({error:'Un envoi est déjà en cours. Actualisez la liste.'},409);
- if(p.carrier==='withyou'){
-  const saved={...p,withyouAttempt:true};
-  try{
-   const code=await ship(p,id);
-   await db.update(orders).set({payload:JSON.stringify({...saved,withyouCode:code}),status:'sent',error:null,updatedAt:new Date().toISOString()}).where(eq(orders.id,id));
-   return out({tracking:code,carrier:'withyou'});
-  }catch{
-   const error='Envoi WithYou non confirmé. Vérifiez la référence '+id+' dans WithYou. Renvoi bloqué pour éviter un doublon.';
-   await db.update(orders).set({status:'error',error,updatedAt:new Date().toISOString()}).where(eq(orders.id,id));
-   return out({error},502);
-  }
- }
+ const lock=await db.update(orders).set({status:'sending',error:null,updatedAt:new Date().toISOString()}).where(and(eq(orders.id,o.id),inArray(orders.status,['draft','error']))).returning();if(!lock.length)return out({error:'Un envoi est déjà en cours. Actualisez la liste.'},409);
  try{const payload=atlasParcelPayload(p,o.id);const r=await atlasFetch('https://api.atlaslivraison.com/api/external/colis',{method:'POST',headers:{'x-api-key':key,'Content-Type':'application/json','Idempotency-Key':o.id},body:JSON.stringify(payload),signal:AbortSignal.timeout(20000)},2);const j=await r.json().catch(()=>null) as any;if(!r.ok||!j?.success||!j?.data?.code)throw Error(atlasError(r.status,j,key));const atlasPrice=cents(j.data.price);await db.update(orders).set({...(atlasPrice!==null?{payload:JSON.stringify({...p,price:atlasPrice/100})}:{}),transportActualCents:cents(j.data.cfees),status:'sent',tracking:j.data.code,error:null,updatedAt:new Date().toISOString()}).where(eq(orders.id,o.id));return out({tracking:j.data.code});}catch(e){const error=e instanceof Error?e.message:'Erreur de connexion Atlas';await db.update(orders).set({status:'error',error,updatedAt:new Date().toISOString()}).where(eq(orders.id,o.id));return out({error},502)}
 }
 
