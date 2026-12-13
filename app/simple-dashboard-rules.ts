@@ -45,7 +45,7 @@ export function simpleDashboard(input:any,month:string,today=moroccoDay(new Date
   enteredByDay.set(day,(enteredByDay.get(day)??0)+1);
  }
  const dailyDeliveries=[];
- for(let i=0;i<7;i++){
+ for(let i=0;i<10;i++){
   const date=shiftDay(today,-i);
   dailyDeliveries.push({date,count:deliveredByDay.get(date)??0,entered:enteredByDay.get(date)??0});
  }
