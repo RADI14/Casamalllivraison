@@ -1,3 +1,4 @@
+import {deliveryTimestamp} from '../../delivery-date-rules';
 import {refreshedAtlasStocks} from '../../../server/atlas-stock-refresh';
 import {productDeliveryRates} from '../../product-delivery-rates';
 import {isOpenParcel} from '../../business-controls-rules';
@@ -19,11 +20,28 @@ export async function GET(req:Request){
   const cost=row.sku?unitCosts.get(row.sku):null;
   return cost==null?null:cost*row.available;
  }));
- const transit=inventoryValue(input.orders.filter(isOpenParcel).map(purchaseCost));
+ const atlasOrders=input.orders.filter(o=>JSON.parse(o.payload).carrier!=='withyou');
+ const transit=inventoryValue(atlasOrders.filter(isOpenParcel).map(purchaseCost));
  const inventory={stock:snapshot?stock:null,stockAsOf:snapshot?.updatedAt,transit};
  const dashboard=simpleDashboard(input,month,undefined,from&&to?{from,to}:undefined);
  const deliveryRates=productDeliveryRates(input.orders,input.products,snapshot?.stocks??[],dashboard.tableMonth);
- return Response.json({...dashboard,deliveryRates,inventory},{headers:{'Cache-Control':'private, no-store'}});
+ const blank=()=>dashboard.dailyDeliveries.map(({date})=>({date,entered:0,count:0}));
+ const atlasDays=blank();
+ let undated=0;
+ for(const o of atlasOrders){
+  const payload=JSON.parse(o.payload),days=atlasDays;
+  const created=moroccoDay(o.createdAt),entry=days.find(d=>d.date===created);
+  if(entry)entry.entered++;
+  if(o.status==='cancelled')continue;
+  let delivery='';
+  if(o.tracking&&o.atlasState===17){
+   const at=deliveryTimestamp(payload.atlasDeliveredAt);
+   if(at)delivery=moroccoDay(at);else undated++;
+  }
+  if(delivery){const d=days.find(x=>x.date===delivery);if(d)d.count++}
+ }
+ const atlas={dailyDeliveries:atlasDays,undated,inventory};
+ return Response.json({...dashboard,deliveryRates,inventory,atlas},{headers:{'Cache-Control':'private, no-store'}});
 }
 
 function inventoryValue(costs:(number|null)[]){
@@ -34,3 +52,4 @@ function inventoryValue(costs:(number|null)[]){
  }
  return {cents,missing};
 }
+

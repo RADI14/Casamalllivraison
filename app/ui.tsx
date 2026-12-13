@@ -19,7 +19,7 @@ import {canEditOrder} from './order-edit-rules';
 import OrderTracking from './order-tracking';
 import OrderCommissionPayment from './order-commission-payment';
 const Inventory=dynamic(()=>import('./inventory'));
-import {StockGains,AtlasInvoices} from './atlas-panels';
+const CarrierPanel=dynamic(()=>import('./carrier-panel'));
 const AtlasInventory=dynamic(()=>import('./atlas-inventory'));
 const YoucanOrders=dynamic(()=>import('./youcan-orders'));
 const Finance=dynamic(()=>import('./finance'));
@@ -82,8 +82,8 @@ export default function Dashboard({name,role,workChannel}:{name:string;role:'adm
  {error&&<div className="alert danger" role="alert"><AlertCircle size={18}/>{t(error)}<button onClick={()=>setError('')} aria-label={t("Fermer l’erreur")}><X size={16}/></button></div>}{notice&&<div className="alert success" role={"status"}><Check size={18}/>{t(notice)}<button onClick={()=>setNotice('')} aria-label={t("Fermer")}><X size={16}/></button></div>}
  {websiteEnabled&&tab==='website-orders'&&<YoucanOrders catalog={atlas.stockReady?catalog:null} refreshKey={rows.length+websiteRefresh} onSent={()=>{void load()}} onPrepare={row=>{const source=row.payload;setError('');setForm({...empty,fullname:source.fullname,phone:source.phone,address:source.address,cityName:source.cityName,price:source.price,quantity:source.lines.reduce((n:number,line:any)=>n+line.quantity,0),...(row.prepared??{}),note:websiteNote(row.prepared?.note,row.reference,source.lines),websiteOrderId:row.id,websiteVersion:row.source_updated_at,websiteLines:source.lines} as any);setModal(true)}}/>}
  {tab==='analysis'&&isAdmin&&<TeamAnalysis/>}
- {tab==='atlas-stock'&&isAdmin&&<><StockGains/><AtlasInventory/></>}
- {tab==='invoices'&&isAdmin&&<AtlasInvoices/>}
+ {tab==='atlas-stock'&&isAdmin&&<CarrierPanel key="stock" mode="stock"><AtlasInventory/></CarrierPanel>}
+ {tab==='invoices'&&isAdmin&&<CarrierPanel key="invoice" mode="invoice"/>}
  {tab==='products'&&isAdmin&&<Inventory stocks={atlas.stocks??[]} stockReady={!!atlas.configured&&!!atlas.stockReady&&!atlas.loginRequired} stockStale={!!atlas.stockStale}/>}{tab==='finance'&&isAdmin&&<Finance initialTab={financeSection} initialEntry={financeEntry}/>}
  {tab==='overview'&&isAdmin&&<AdminDashboard onPaymentSaved={async()=>{await load();await loadTeam()}} onFinance={(section,entry)=>{setFinanceSection(section??'profit');setFinanceEntry(entry);setTab('finance')}} connected={!!atlas.configured&&!atlas.error} onSync={()=>sync()} onTeam={()=>setTab('team')} onOpenAgent={email=>{setAgentFilter(email);setFilter('all');setQuery('');setTab('orders')}}/>}
  {(tab==='orders'||tab==='website-orders'||(tab==='overview'&&!isAdmin))&&<>{tab==='overview'&&<div className="stats">{[[Package,t("Commandes enregistrées"),rows.length,t("Toutes les saisies")],[Send,t("Transmises à Atlas"),transmitted.length,t("Création confirmée par Atlas")],[Clock,t("En attente d’envoi"),drafts.length,t("Brouillons enregistrés")],[ArrowUpRight,t("Commission remaining"),commissionBalance?money(commissionBalance.totals.dueCents/100):'—',t("Outstanding commissions · all time")]].map(([Icon,title,value,note]:any,i)=><div className={'stat stat-'+i} key={title}><div className="stat-top"><span>{title}</span><Icon size={18}/></div><strong>{value}</strong><small>{note}</small></div>)}</div>}{!atlas.configured&&isAdmin&&<div className="setup-banner"><span className="banner-icon"><Link2 size={21}/></span><div><b>{t("Votre équipe saisit. Atlas prend le relais.")}</b><p>{t("Connectez votre compte pour activer l’envoi automatique après confirmation.")}</p></div><button onClick={()=>setTab('connection')}>{t("Configurer Atlas")}{' '}<ArrowRight size={16}/></button></div>}

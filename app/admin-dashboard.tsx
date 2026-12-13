@@ -57,7 +57,7 @@ export default function AdminDashboard({connected,onSync,onFinance,onPaymentSave
  </section>
  <section className="overview-section">
   <h2>{L('Atlas et stock','Atlas and inventory','Atlas والستوك')}</h2>
-  <div className="dashboard-atlas-summary"><AtlasReceivable/><DashboardAtlasMetrics data={data}/></div>
+  <div className="dashboard-atlas-summary"><AtlasReceivable/><DashboardAtlasMetrics carrier="Atlas" data={data?.atlas??null}/></div>
   <details className="overview-product-rates">
    <summary>{L('Delivery % par produit','Delivery rate by product','نسبة التوصيل حسب المنتج')}{data?.tableMonth&&<> · {data.tableMonth}</>}</summary>
    {rates.length?<div className="overview-product-rates-scroll" tabIndex={0}
