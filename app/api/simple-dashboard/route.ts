@@ -69,7 +69,8 @@ export async function GET(req:Request){
   return units===quantity?total:null;
  };
 
- const transit=inventoryValue(atlasOrders.filter(isOpenParcel).map(row=>{
+ const transitRows=atlasOrders.filter(isOpenParcel);
+ const transitCosts=transitRows.map(row=>{
   const saved=purchaseCost(row);
   if(saved!==null)return saved;
   const p=JSON.parse(row.payload);
@@ -93,7 +94,16 @@ export async function GET(req:Request){
   if(!product)return !row.productId&&!p.atlasSku?legacyMixedTotal(p.product,p.quantity):null;
   if(!Number.isSafeInteger(product.cost)||p.atlasSku&&p.atlasSku!==product.sku)return null;
   return product.cost*(p.quantity===1&&pack&&named(pack.name)?.sku===product.sku?pack.quantity:p.quantity);
- }));
+ });
+ const transit=inventoryValue(transitCosts);
+ if(transit.missing){
+  const gaps=transitRows.flatMap((row,i)=>{
+   if(transitCosts[i]!=null&&Number.isSafeInteger(transitCosts[i]))return [];
+   const p=JSON.parse(row.payload);
+   return [{product:String(p.product).replace(/\d{7,}/g,'…').slice(0,100),qty:p.quantity,sku:p.atlasSku,linked:!!row.productId,items:p.stockItems?.map?.((v:any)=>[stocks.get(v.stockId),v.quantity])}];
+  });
+  console.info('TransitCatalogGaps',JSON.stringify(gaps.slice(0,8)));
+ }
  const inventory={stock:snapshot?stock:null,stockAsOf:snapshot?.updatedAt,transit};
  const dashboard=simpleDashboard(input,month,undefined,from&&to?{from,to}:undefined);
  const deliveryRates=productDeliveryRates(input.orders,input.products,snapshot?.stocks??[],dashboard.tableMonth);
