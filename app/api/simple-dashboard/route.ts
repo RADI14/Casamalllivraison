@@ -89,6 +89,18 @@ export async function GET(req:Request){
    }
    return units===p.quantity?sum:null;
   }
+  // Legacy Atlas labels omit the colour or apply the multiplier to the whole pair.
+  if(!row.productId&&!p.atlasSku){
+   const label=normalizeAtlasProductName(p.product);
+   if(label===normalizeAtlasProductName('Bubble mousse شامبو الشيب')){
+    const black=unitCosts.get('BUBBLEMO-ASW'),brown=unitCosts.get('BUBBLEMO-BNY');
+    if(Number.isSafeInteger(black)&&black===brown)return black*p.quantity;
+   }
+   if(p.quantity===4&&label===normalizeAtlasProductName('سنام الجمل + مدفئة الركبة الشتوية مبطنة بالفرو - x2')){
+    const cream=unitCosts.get('SNAMALJML'),warmer=unitCosts.get('MDFYAALRKBAA');
+    if(Number.isSafeInteger(cream)&&Number.isSafeInteger(warmer))return 2*(cream+warmer);
+   }
+  }
   const pack=legacyPack(p.product);
   const product=linked??(p.atlasSku?bySku.get(p.atlasSku):row.productId?undefined:named(p.product)??(pack?named(pack.name):undefined));
   if(!product)return !row.productId&&!p.atlasSku?legacyMixedTotal(p.product,p.quantity):null;
@@ -96,14 +108,6 @@ export async function GET(req:Request){
   return product.cost*(p.quantity===1&&pack&&named(pack.name)?.sku===product.sku?pack.quantity:p.quantity);
  });
  const transit=inventoryValue(transitCosts);
- if(transit.missing){
-  const gaps=transitRows.flatMap((row,i)=>{
-   if(transitCosts[i]!=null&&Number.isSafeInteger(transitCosts[i]))return [];
-   const p=JSON.parse(row.payload);
-   return [{product:String(p.product).replace(/\d{7,}/g,'…').slice(0,100),qty:p.quantity,sku:p.atlasSku,linked:!!row.productId,items:p.stockItems?.map?.((v:any)=>[stocks.get(v.stockId),v.quantity])}];
-  });
-  console.info('TransitCatalogGaps',JSON.stringify(gaps.slice(0,8)));
- }
  const inventory={stock:snapshot?stock:null,stockAsOf:snapshot?.updatedAt,transit};
  const dashboard=simpleDashboard(input,month,undefined,from&&to?{from,to}:undefined);
  const deliveryRates=productDeliveryRates(input.orders,input.products,snapshot?.stocks??[],dashboard.tableMonth);
