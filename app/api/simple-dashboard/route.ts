@@ -1,3 +1,7 @@
+import {enrichDeliveryDate} from '../../../server/atlas-delivery-date';
+import {getSqlite} from '../../../server/sqlite';
+import {normalizeAtlasProductName} from '../../atlas-order-sync';
+import {legacyPack} from '../../upsell-commission';
 import {deliveryTimestamp} from '../../delivery-date-rules';
 import {refreshedAtlasStocks} from '../../../server/atlas-stock-refresh';
 import {productDeliveryRates} from '../../product-delivery-rates';
@@ -21,7 +25,75 @@ export async function GET(req:Request){
   return cost==null?null:cost*row.available;
  }));
  const atlasOrders=input.orders.filter(o=>JSON.parse(o.payload).carrier!=='withyou');
- const transit=inventoryValue(atlasOrders.filter(isOpenParcel).map(purchaseCost));
+ // Retry missing carrier events independently of the full sync cursor.
+ if(key){
+  const candidates=atlasOrders.filter(o=>o.tracking&&o.status!=='cancelled'&&o.atlasState===17&&!deliveryTimestamp(JSON.parse(o.payload).atlasDeliveredAt))
+   .sort((a,b)=>(Date.parse(JSON.parse(a.payload).atlasDeliveryHistoryCheckedAt)||0)-(Date.parse(JSON.parse(b.payload).atlasDeliveryHistoryCheckedAt)||0));
+  for(const o of candidates.slice(0,2)){
+   const payload=JSON.parse(o.payload);
+   const checked=payload.atlasDeliveryHistoryCheckedAt;
+   await enrichDeliveryDate(key,o.tracking,payload,17);
+   if(checked===payload.atlasDeliveryHistoryCheckedAt)continue;
+   const next=JSON.stringify(payload);
+   const result=getSqlite().connection.prepare("UPDATE orders SET payload=? WHERE id=? AND tracking=? AND atlas_state=17 AND payload=? AND status!='cancelled' AND NOT EXISTS (SELECT 1 FROM order_edit_locks WHERE order_id=orders.id AND expires_at>?)").run(next,o.id,o.tracking,o.payload,Date.now());
+   if(result.changes)o.payload=next;
+  }
+ }
+ const products=input.products.map(x=>({id:String(x.id),sku:String(x.sku),name:x.name,cost:x.costCents}));
+ const byId=new Map(products.map(p=>[p.id,p])),bySku=new Map(products.map(p=>[p.sku,p])),names=new Map<string,Set<string>>(),stocks=new Map<string,string>();
+ for(const item of [...products,...(snapshot?.stocks??[])]){
+  const name=normalizeAtlasProductName(item.name);
+  if(!item.sku)continue;
+  if('stockId' in item&&item.stockId)stocks.set(String(item.stockId),item.sku);
+  if(!name)continue;
+  if(!names.has(name))names.set(name,new Set());
+  names.get(name)!.add(item.sku);
+ }
+ const named=(name:string)=>{const skus=names.get(normalizeAtlasProductName(name));return skus?.size===1?bySku.get([...skus][0]):undefined};
+ const valid=(n:unknown)=>Number.isSafeInteger(n)&&Number(n)>=1&&Number(n)<=1000;
+ // Older Atlas parcels retain the combined product label after item IDs are lost.
+ // Only use it when each component resolves uniquely and the quantities add up.
+ const legacyMixedTotal=(label:unknown,quantity:number)=>{
+  if(typeof label!=='string')return null;
+  const parts=label.trim().split(/\s+\+\s+/u);
+  if(parts.length<2)return null;
+  let units=0,total=0;
+  for(const part of parts){
+   const explicit=/^(.+?)\s+[x×]\s*(\d+)\s*$/iu.exec(part);
+   const amount=explicit?Number(explicit[2]):1;
+   const item=named(explicit?explicit[1]:part);
+   if(!item||!valid(amount))return null;
+   units+=amount;
+   total+=item.cost*amount;
+  }
+  return units===quantity?total:null;
+ };
+
+ const transit=inventoryValue(atlasOrders.filter(isOpenParcel).map(row=>{
+  const saved=purchaseCost(row);
+  if(saved!==null)return saved;
+  const p=JSON.parse(row.payload);
+  if(!valid(p.quantity))return null;
+  const linked=byId.get(row.productId);
+  if(Array.isArray(p.stockItems)&&p.stockItems.length){
+   let units=0,sum=0;
+   const seen=new Set<string>();
+   for(const item of p.stockItems){
+    if(!item?.stockId||seen.has(item.stockId)||!valid(item.quantity))return null;
+    seen.add(item.stockId);
+    const sku=stocks.get(item.stockId);
+    const product=sku?bySku.get(sku):p.stockItems.length===1?linked??bySku.get(p.atlasSku):undefined;
+    if(!product||!Number.isSafeInteger(product.cost))return null;
+    units+=item.quantity;sum+=item.quantity*product.cost;
+   }
+   return units===p.quantity?sum:null;
+  }
+  const pack=legacyPack(p.product);
+  const product=linked??(p.atlasSku?bySku.get(p.atlasSku):row.productId?undefined:named(p.product)??(pack?named(pack.name):undefined));
+  if(!product)return !row.productId&&!p.atlasSku?legacyMixedTotal(p.product,p.quantity):null;
+  if(!Number.isSafeInteger(product.cost)||p.atlasSku&&p.atlasSku!==product.sku)return null;
+  return product.cost*(p.quantity===1&&pack&&named(pack.name)?.sku===product.sku?pack.quantity:p.quantity);
+ }));
  const inventory={stock:snapshot?stock:null,stockAsOf:snapshot?.updatedAt,transit};
  const dashboard=simpleDashboard(input,month,undefined,from&&to?{from,to}:undefined);
  const deliveryRates=productDeliveryRates(input.orders,input.products,snapshot?.stocks??[],dashboard.tableMonth);
