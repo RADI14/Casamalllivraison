@@ -113,8 +113,9 @@
 .overview-product-rates th:first-child { text-align: start; overflow-wrap: anywhere; width: 100%; }
 .overview-product-rates thead th { position: sticky; top: 0; white-space: nowrap; background: var(--surface); }
 
-.admin-overview .simple-agent-section > h2{display:flex;align-items:center;flex-wrap:wrap;gap:10px 36px}
-.wa-month{display:flex;flex-wrap:wrap;align-items:center;gap:8px 28px;font-size:14px;font-weight:500;color:var(--muted)}
-.wa-month span{display:inline-flex;align-items:baseline;gap:8px;flex-wrap:wrap}
-.wa-month b{font-size:17px;color:#ec912a;white-space:nowrap}
-.wa-month span+span b{color:#15b887}
+.admin-overview .simple-agent-section > h2{display:flex;align-items:center;flex-wrap:wrap;gap:10px 24px}
+.wa-month{display:flex;align-items:baseline;flex-wrap:nowrap;max-width:100%;min-width:0;overflow-x:auto;white-space:nowrap;gap:clamp(8px,1vw,16px);font-size:14px;font-weight:500;color:var(--muted);scrollbar-width:thin}
+.wa-month>span{display:inline-flex;flex:none;align-items:baseline;gap:6px}
+.wa-month>i{font-style:normal;font-weight:700;opacity:.65}
+.wa-month b{font-size:16px;color:#ec912a;white-space:nowrap}
+.wa-month>span:nth-of-type(2) b{color:#15b887}
