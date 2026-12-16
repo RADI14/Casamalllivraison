@@ -1,3 +1,4 @@
+import {financialReport} from '../../finance-rules';
 import {expenseCategory} from '../../expense-rules';
 import {enrichDeliveryDate} from '../../../server/atlas-delivery-date';
 import {getSqlite} from '../../../server/sqlite';
@@ -113,6 +114,7 @@ export async function GET(req:Request){
  const dashboard=simpleDashboard(input,month,undefined,from&&to?{from,to}:undefined);
  const webIds=new Set(getSqlite().connection.prepare('SELECT local_order_id FROM youcan_orders WHERE local_order_id IS NOT NULL').all().map(row=>String(row.local_order_id)));
  const wa={entered:0,delivered:0,dayEntered:0,dayDelivered:0,ads:0,adEntries:0,mixed:false};
+ const waDelivered:typeof input.orders=[];
  const waMembers=new Set<string>(),siteMembers=new Set<string>();
  const selected=dashboard.tableDay,period=dashboard.tableMonth;
  for(const order of input.orders){
@@ -125,7 +127,7 @@ export async function GET(req:Request){
   if(webIds.has(order.id)){if(email)siteMembers.add(email);continue}
   if(email)waMembers.add(email);
   if(enteredHere)wa.entered++;
-  if(deliveredHere)wa.delivered++;
+  if(deliveredHere){wa.delivered++;waDelivered.push(order)}
   if(created===selected)wa.dayEntered++;
   if(delivered===selected)wa.dayDelivered++;
  }
@@ -135,6 +137,9 @@ export async function GET(req:Request){
   if(siteMembers.has(email)){wa.mixed=true;continue}
   wa.ads+=expense.amountCents;wa.adEntries++;
  }
+ // The selection above uses the actual delivery month, not the creation month.
+ const waNet=financialReport(input.products,waDelivered,[],[]).total.net;
+ const profit=waNet===null||!wa.adEntries?null:waNet-wa.ads;
  const deliveryRates=productDeliveryRates(input.orders,input.products,snapshot?.stocks??[],dashboard.tableMonth);
  const blank=()=>dashboard.dailyDeliveries.map(({date})=>({date,entered:0,count:0}));
  const atlasDays=blank();
@@ -152,7 +157,7 @@ export async function GET(req:Request){
   if(delivery){const d=days.find(x=>x.date===delivery);if(d)d.count++}
  }
  const atlas={dailyDeliveries:atlasDays,undated,inventory};
- return Response.json({...dashboard,wa,deliveryRates,inventory,atlas},{headers:{'Cache-Control':'private, no-store'}});
+ return Response.json({...dashboard,wa:{...wa,profit},deliveryRates,inventory,atlas},{headers:{'Cache-Control':'private, no-store'}});
 }
 
 function inventoryValue(costs:(number|null)[]){
