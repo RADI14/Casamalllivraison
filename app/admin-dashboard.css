@@ -112,3 +112,19 @@
 .overview-product-rates th, .overview-product-rates td { padding: 7px 10px; text-align: end; }
 .overview-product-rates th:first-child { text-align: start; overflow-wrap: anywhere; width: 100%; }
 .overview-product-rates thead th { position: sticky; top: 0; white-space: nowrap; background: var(--surface); }
+
+.admin-overview .wa-panel{display:grid;gap:14px;min-width:0;background:linear-gradient(115deg,rgba(16,185,129,.08),transparent 65%);border:1px solid var(--line);border-radius:18px;padding:clamp(12px,2vw,22px)}
+.wa-panel>header,.wa-card header,.wa-card footer{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+.wa-panel>header h2{font-size:1.15rem;margin:0;border-inline-start:4px solid #16b981;padding-inline-start:10px}
+.wa-panel>header span{font-size:13px;font-weight:650}
+.wa-panel .wa-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.wa-panel .wa-card{display:grid;align-content:space-between;gap:11px;min-width:0;background:var(--surface);border:1px solid var(--line);padding:16px;border-radius:14px;font-size:14px}
+.wa-card header strong{font-size:17px}
+.wa-card .wa-value{font-size:clamp(22px,2vw,30px);letter-spacing:-.03em}
+.wa-panel small{font-size:12px;color:var(--muted);line-height:1.6}
+.wa-card footer{font-size:12px;padding-top:10px;border-top:1px solid var(--line);min-height:38px}
+.wa-card footer label{display:flex;gap:5px;align-items:center;font-size:12px;margin:0}
+.wa-card footer input{width:72px;min-width:0;min-height:30px;height:30px;padding:3px 6px;border:1px solid var(--line);background:transparent;color:inherit;border-radius:7px}
+.wa-meter{height:8px;border-radius:8px;background:rgba(128,144,168,.2);overflow:hidden}
+.wa-meter span{display:block;height:100%;border-radius:inherit}
+@media(max-width:1030px){.wa-panel .wa-grid{grid-template-columns:1fr}}
