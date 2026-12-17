@@ -43,3 +43,21 @@ pnpm run build
 Pour lancer localement, définir OWNER_EMAIL, ADMIN_PASSWORD et SQLITE_PATH sur un fichier local durable, puis `pnpm dev` ou `pnpm start`. Ne pas utiliser une copie de la base de production pour les tests.
 
 La branche main conserve la version Cloudflare. Les corrections de conservation du prix sont incluses dans cette branche Railway.
+
+## Alertes WhatsApp pour le stock Atlas sur Railway
+
+Dans les variables du service Railway, renseigner `STOCK_WHATSAPP_TOKEN`
+(secret), `STOCK_WHATSAPP_PHONE_ID` (ID du numéro expéditeur Cloud API),
+`STOCK_WHATSAPP_RECIPIENT` (numéro destinataire au format international) et
+`STOCK_WHATSAPP_TEMPLATE` (nom d’un modèle WhatsApp approuvé). Le modèle
+doit utiliser quatre paramètres de corps positionnels. Exemple à soumettre
+dans WhatsApp Manager avec le français (`fr`) comme langue :
+
+> FastLivraison – Mise à jour du stock Atlas. Produit : {{1}}. Quantité précédente : {{2}}. Quantité disponible : {{3}}. État : {{4}}. Consultez le stock dans FastLivraison.
+
+Si le modèle utilise une autre langue, configurer également
+`STOCK_WHATSAPP_LANGUAGE`. Le premier relevé établit le stock initial.
+Chaque changement observé à la synchronisation Atlas produit ensuite une
+alerte. Les quantités de 1 à 5 sont signalées comme stock faible et 0
+comme rupture. Les changements intermédiaires entre deux relevés peuvent
+ne pas être visibles dans le stock transmis par Atlas.
