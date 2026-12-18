@@ -55,7 +55,7 @@ export default function Dashboard({name,role,workChannel}:{name:string;role:'adm
  const [tab,setTab]=useState('overview'),[rows,setRows]=useState<any[]>([]),[atlas,setAtlas]=useState<any>({configured:false,cities:[],stores:[]}),[loading,setLoading]=useState(true),[modal,setModal]=useState(false),[form,setForm]=useState(empty),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[query,setQuery]=useState(''),[filter,setFilter]=useState('all'),[selected,setSelected]=useState<any>(null);
  const [whatsappCount,setWhatsappCount]=useState(0);
  const lastOrderLoad=useRef(0),orderSequence=useRef(0),orderRequest=useRef<AbortController|null>(null);
- async function loadCount(){const sequence=orderSequence.current;try{const r=await fetch('/api/orders?summary=1',{cache:'no-store'}),j=await r.json();if(r.ok&&sequence===orderSequence.current)setWhatsappCount(j.whatsappCount)}catch{}}
+ async function loadCount(){const sequence=orderSequence.current;try{const r=await fetch('/api/orders?summary=1',{cache:'no-store'}),j=await r.json() as {whatsappCount?:unknown};if(r.ok&&sequence===orderSequence.current&&typeof j.whatsappCount==='number')setWhatsappCount(j.whatsappCount)}catch{}}
  async function refreshOrders(quiet=false){
   if(quiet&&(orderRequest.current||document.visibilityState==='hidden'||Date.now()-lastOrderLoad.current<15000))return;
   orderRequest.current?.abort();const controller=new AbortController();orderRequest.current=controller;const sequence=++orderSequence.current;
