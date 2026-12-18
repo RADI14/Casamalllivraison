@@ -25,7 +25,13 @@ export function commissionOrderLedger(orders:any[],payments:any[],allocations:Al
  }
  // Legacy lump-sum payments and any remaining credit cover the oldest earned
  // orders for that same agent. This is a projection; GET does not write data.
- for(const p of orderedPayments){for(const o of eligible){if((budget.get(p.id)??0)<=0)break;if(normalizeEmail(o.createdEmail)!==normalizeEmail(p.memberEmail))continue;assign(o.id,p.id,Math.min(remaining.get(o.id)!,budget.get(p.id)!),null)}}
+ const eligibleByEmail=new Map<string,any[]>(),cursorByEmail=new Map<string,number>();
+ for(const o of eligible){const email=normalizeEmail(o.createdEmail),list=eligibleByEmail.get(email);if(list)list.push(o);else eligibleByEmail.set(email,[o])}
+ for(const p of orderedPayments){
+  const email=normalizeEmail(p.memberEmail),list=eligibleByEmail.get(email)??[];let cursor=cursorByEmail.get(email)??0;
+  while(cursor<list.length&&(budget.get(p.id)??0)>0){const o=list[cursor];if((remaining.get(o.id)??0)<=0){cursor++;continue}assign(o.id,p.id,Math.min(remaining.get(o.id)!,budget.get(p.id)!),null);if((remaining.get(o.id)??0)<=0)cursor++;else break}
+  cursorByEmail.set(email,cursor);
+ }
  for(const state of states.values())if(state.commissionPaymentStatus!=='not_earned')state.commissionPaymentStatus=state.commissionDueCents===0?'paid':state.commissionPaidCents>0?'partial':'unpaid';
  return {states,planned};
 }

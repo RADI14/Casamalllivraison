@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useState} from 'react';
+import {useMemo,useState} from 'react';
 import {Search,Download,RefreshCw,ChevronLeft,ChevronRight} from 'lucide-react';
 import {useI18n} from './i18n';
 import SimpleOrderList from './simple-order-list';
@@ -9,9 +9,9 @@ export default function OrderTracking({rows,loading,syncing,connected,onSync,onR
  const {t,language,locale}=useI18n(),[filters,setFilters]=useState(initial),[page,setPage]=useState(1);
  const L=(fr:string,en:string,ar:string)=>language==='ar'?ar:language==='en'?en:fr;
  const change=(key:keyof TrackingFilters,value:string)=>{setFilters(f=>({...f,[key]:value}));setPage(1)};
- const visible=filterTrackingOrders(rows,filters,labels),pages=Math.max(1,Math.ceil(visible.length/25)),current=Math.min(page,pages),slice=visible.slice((current-1)*25,current*25);
- useEffect(()=>setPage(1),[rows]);
- const cities=Array.from(new Set(rows.map(r=>r.payload.cityName))).sort((a,b)=>a.localeCompare(b,locale)),states=Array.from(new Set(rows.map(r=>trackingState(r,labels)))).sort((a,b)=>a.localeCompare(b,locale));
+ const visible=useMemo(()=>filterTrackingOrders(rows,filters,labels),[rows,filters,labels]),pages=Math.max(1,Math.ceil(visible.length/25)),current=Math.min(page,pages),slice=visible.slice((current-1)*25,current*25);
+
+ const cities=useMemo(()=>Array.from(new Set(rows.map(r=>r.payload.cityName))).sort((a,b)=>a.localeCompare(b,locale)),[rows,locale]),states=useMemo(()=>Array.from(new Set(rows.map(r=>trackingState(r,labels)))).sort((a,b)=>a.localeCompare(b,locale)),[rows,labels,locale]);
  return <section className="orders-card tracking-orders"><div className="card-top"><h2>{title??t('Colis')} <span>{rows.length}</span></h2><button onClick={onReload} disabled={loading} aria-label={t('Actualiser')}><RefreshCw size={16}/></button></div>
  <div className="tracking-tabs" role="group" aria-label={L('Suivi des colis','Parcel tracking','تتبع الطرود')}>{[['new',L('Nouveau','New','جديد')],['processing',L('Colis à traiter','In progress','طرود للمتابعة')],['all',L('Tous','All','الكل')]].map(([key,label])=><button key={key} className={filters.tab===key?'selected':''} aria-pressed={filters.tab===key} onClick={()=>change('tab',key)}>{label}<span>{key==='all'?rows.length:rows.filter(r=>trackingGroup(r)===key).length}</span></button>)}</div>
  <div className="tracking-filters simple-colis-main-filters"><label className="search"><Search size={16}/><input value={filters.query} onChange={e=>change('query',e.target.value)} aria-label={t('Rechercher une commande')} placeholder={L('Code, client ou téléphone…','Code, customer or phone…','الكود، الزبون أو الهاتف…')}/></label><select aria-label={L('État du colis','Parcel status','حالة الطرد')} value={filters.state} onChange={e=>change('state',e.target.value)}><option value="all">{L('Tous les états','All statuses','جميع الحالات')}</option>{states.map(s=><option key={s} value={s}>{t(s)}</option>)}</select>{teamFilter}</div>
