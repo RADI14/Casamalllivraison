@@ -36,3 +36,51 @@ body{background:var(--canvas);font-family:Inter,ui-sans-serif,-apple-system,Blin
 @media(max-height:800px){.shell .fast-sidebar-note{display:none}}
 [data-theme=dark] .shell .main button.primary{background:#795bd0;color:#fff;border-color:#9777e8}[data-theme=dark] .shell .main button.primary:hover{background:#8969df}[data-theme=dark] .shell .main .commission-banner button.primary{background:#ffae87;color:#2b2145;border-color:#ffae87}
 @media(prefers-reduced-motion:reduce){.shell *{scroll-behavior:auto!important;transition:none!important}}
+
+/* Phone layout for tracking, order entry and team reporting */
+@media (max-width:760px){
+  .shell main{padding:16px 12px max(28px,env(safe-area-inset-bottom))}
+  .shell .atlas-topbar.fast-topbar{height:auto;min-height:calc(58px + env(safe-area-inset-top));padding-inline:8px;justify-content:space-between}
+  .shell .fast-topbar .topbar-controls{margin-inline-start:auto;flex-shrink:0}
+  .shell .fast-topbar :is(.mobile-menu,.theme-button){min-width:44px}
+  .shell .page-heading{gap:12px;margin-bottom:16px}
+  .shell .page-heading h1{font-size:23px}
+  .shell .page-heading>.primary{font-size:15px;min-height:48px}
+  .shell .tracking-tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;scroll-padding-inline:8px;gap:6px;padding-block:4px}
+  .shell .tracking-tabs button{flex:none;white-space:nowrap;font-size:13px;padding-inline:12px}
+  .shell .simple-colis-extra-filters>summary{font-size:14px;min-height:44px}
+  .shell .simple-colis-extra-filters>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+  .shell .simple-colis-extra-filters>div :is(label,input,select,button){min-width:0;width:100%;font-size:14px}
+  .shell .simple-colis-extra-filters>div :is(input,select,button){min-height:44px}
+  .shell .simple-colis-mobile,.shell .admin-overview{grid-template-columns:minmax(0,1fr)}
+  .shell .simple-colis-card{min-width:0;overflow-wrap:anywhere;padding:14px}
+  .shell .simple-colis-card :is(header,footer,.simple-colis-contact,.simple-colis-commission-row){flex-wrap:wrap;gap:8px}
+  .shell .simple-colis-card .simple-colis-contact a{display:inline-flex;align-items:center;min-height:44px;font-size:16px;direction:ltr;unicode-bidi:isolate}
+  .shell .simple-colis-card .simple-colis-product p{min-width:0;font-size:15px;line-height:1.5}
+  .shell .simple-colis-card footer{margin-inline:0}
+  .shell .simple-colis-card footer :is(small,.simple-colis-code){font-size:12px}
+  .shell .tracking-pagination button{min-width:44px;min-height:44px}
+  .shell .admin-overview :is(.simple-agent-section,.overview-section,.dashboard-atlas-summary,.individual-agent-tables){min-width:0;grid-template-columns:minmax(0,1fr)}
+  .shell .admin-overview .overview-kpi{padding:12px;gap:8px;overflow-wrap:anywhere}
+  .shell .overview-kpi .overview-kpi-label{flex-wrap:wrap;font-size:13px}
+  .shell .overview-kpi strong{font-size:clamp(17px,4.6vw,22px)}
+  .shell .admin-overview .wa-month{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:8px;white-space:normal}
+  .shell .wa-month>i{display:none}
+  .shell .wa-month>span{display:grid;gap:5px;padding:10px;background:var(--surface);border:1px solid var(--line);border-radius:12px;font-size:13px;overflow-wrap:anywhere}
+  .shell .wa-month>span b{font-size:15px;white-space:normal;font-variant-numeric:tabular-nums}
+  .shell .individual-agent-panel header .individual-agent-heading>.member-presence>small{white-space:normal;overflow-wrap:anywhere}
+  .shell .individual-agent-panel :is(.agent-ads-button,.agent-pay-button){min-height:44px}
+  .shell .modal :is(input,select,textarea){min-width:0;scroll-margin-block:86px}
+  .shell .modal .atlas-form-grid>*{min-width:0;max-width:100%}
+  .shell .modal .modal-actions button{font-size:14px;overflow-wrap:anywhere}
+  .shell .modal .stock-search-results{max-height:min(32dvh,250px)}
+}
+@media(max-width:420px){
+  .shell .fast-topbar .fast-workspace-label{display:none}
+  .shell .individual-agent-panel>header{grid-template-columns:minmax(0,1fr) auto;padding:12px}
+  .shell .individual-agent-panel>header .agent-header-actions{grid-column:1/-1;grid-row:4;display:flex;flex-wrap:wrap;gap:8px}
+  .shell .individual-agent-panel .agent-header-actions button{flex:1}
+}
+@media(max-width:359px){
+  .shell .admin-overview :is(.overview-kpis,.wa-month){grid-template-columns:minmax(0,1fr)}
+}
