@@ -92,7 +92,7 @@ export default function AdminDashboard({connected,onSync,onFinance,onPaymentSave
  </section>
  {data&&(data.missingCost>0||data.missingTransport>0)&&<div role="status" className="alert danger">{L('Calcul incomplet : ','Incomplete calculation: ','الحساب ناقص: ')}{data.missingCost} {L('coûts d’achat manquants','missing purchase costs','ثمن شراء ناقص')} · {data.missingTransport} {L('frais de livraison manquants','missing shipping costs','مصاريف شحن ناقصة')}. <button onClick={()=>onFinance('costs')}>{L('Compléter les coûts','Complete costs','كمّل المصاريف')}</button></div>}
 
- <section className="simple-agent-section" aria-label={L('Statistiques par fille','Team statistics','إحصائيات كل بنت')}><h2>{L('Statistiques par fille','Team statistics','إحصائيات كل بنت')}
+ <section className="simple-agent-section" aria-label={L('Statistiques par fille','Team statistics','إحصائيات كل بنت')}><h2><span>{L('Statistiques par fille','Team statistics','إحصائيات كل بنت')}{data?.wa?.dayEntered != null && data.from===from && data.to===to && <> <b dir="ltr" style={{color:'var(--overview-amber)'}}>({data.wa.dayEntered})</b></>}</span>
  {data?.wa&&<span className="wa-month">
   <span>{L('Saisies du mois','Monthly entries','طلبات فالشهر')} <b dir="ltr">{data.wa.entered} / 2000</b></span>
   <i aria-hidden="true">|</i>
