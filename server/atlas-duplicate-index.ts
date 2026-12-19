@@ -88,3 +88,9 @@ export function startAtlasDuplicateIndexWorker(){
  }catch{console.warn('[atlas-duplicate-index] Refresh unavailable; will retry.')}finally{setTimeout(()=>{void tick()},15000).unref()}};
  void tick();
 }
+
+/** Scheduling hints only. Always verify the individual parcel before writing. */
+export function recentAtlasIndex(key:string):ReadonlyMap<string,any>|undefined{
+ const snapshot=states.get(key)?.snapshot;
+ return snapshot&&Date.now()-snapshot.at<=MAX_AGE?snapshot.rows:undefined;
+}
