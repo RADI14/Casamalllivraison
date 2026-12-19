@@ -14,7 +14,7 @@ export function startAtlasSyncWorker(){
   db.exec('CREATE TABLE IF NOT EXISTS atlas_sync_lease (id INTEGER PRIMARY KEY CHECK(id=1),owner TEXT NOT NULL,expires INTEGER NOT NULL)');
   const lease=db.prepare('INSERT INTO atlas_sync_lease(id,owner,expires) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET owner=excluded.owner,expires=excluded.expires WHERE atlas_sync_lease.expires<? OR atlas_sync_lease.owner=? RETURNING owner').get(owner,now+180000,now,owner);
   if(!lease)return {nextCursor:cursor??null,retryAfterMs:30000};
-  try{return await syncAtlasBatch(process.env.ATLAS_API_KEY!,cursor)}finally{db.prepare('DELETE FROM atlas_sync_lease WHERE id=1 AND owner=?').run(owner)}
+  try{return await syncAtlasBatch(process.env.ATLAS_API_KEY!,undefined,undefined,true)}finally{db.prepare('DELETE FROM atlas_sync_lease WHERE id=1 AND owner=?').run(owner)}
  }));
- console.info('[atlas-sync] Background synchronization enabled (60s between full scans).');
+ console.info('[atlas-sync] Background synchronization enabled (priority verification enabled).');
 }
