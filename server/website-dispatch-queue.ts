@@ -9,7 +9,7 @@ const globalState=globalThis as typeof globalThis & {websiteDispatchQueueRunning
 import {claimDispatch} from './website-dispatch-store';
 export {ensureDispatchQueue,enqueueWebsiteDispatch} from './website-dispatch-store';
 async function dispatch(db:DatabaseSync,job:any){
- const row=db.prepare('SELECT * FROM youcan_orders WHERE id=? AND store_id=?').get(job.id,process.env.YOUCAN_STORE_ID??'');
+ const row=db.prepare("SELECT * FROM youcan_orders WHERE id=? AND store_id IN (?,'fastlivraison-native')").get(job.id,process.env.YOUCAN_STORE_ID??'');
  const owner=normalizeEmail(process.env.OWNER_EMAIL??''),email=String(job.email);
  const member=db.prepare("SELECT name FROM members WHERE email=? AND active=1 AND deleted_at IS NULL AND work_channel='website'").get(email);
  const actor:SendActor|null=email===owner?{email,displayName:'FastLivraison',role:'admin'}:member?{email,displayName:String(member.name),role:'agent'}:null;

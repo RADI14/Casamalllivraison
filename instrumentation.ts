@@ -12,5 +12,7 @@ export async function register(){
   startWebsiteDispatchWorker();
   const {startWebsiteAutoDispatch}=await import('./server/website-auto-dispatch');
   startWebsiteAutoDispatch();
+  const {startEcommerceEvents}=await import('./server/ecommerce-events');
+  startEcommerceEvents();
  }
 }
