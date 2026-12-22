@@ -1,3 +1,4 @@
+import {websiteStoreIds} from './website-stores';
 
 import {and,eq,inArray} from 'drizzle-orm';
 import {atlasFetch} from '../app/atlas-http';
@@ -29,9 +30,9 @@ export async function createOrder(b:any,user:OrderActor,auto?:{enabledSince:stri
  if(b.websiteOrderId!==undefined){
   if(user.role==='agent'&&!getSqlite().connection.prepare("SELECT 1 FROM members WHERE email=? AND active=1 AND deleted_at IS NULL AND work_channel='website'").get(user.email))return out({error:'Accès Website non autorisé'},403);
   if(typeof b.websiteOrderId!=='string')return out({error:'Commande site invalide'},400);
-  siteOrder=getSqlite().connection.prepare('SELECT * FROM youcan_orders WHERE id=? AND store_id=?').get(b.websiteOrderId,process.env.YOUCAN_STORE_ID??'');
+  siteOrder=getSqlite().connection.prepare('SELECT * FROM youcan_orders WHERE id=? AND store_id IN (?,?)').get(b.websiteOrderId,...websiteStoreIds());
   if(!siteOrder||user.role!=='admin'&&siteOrder.assigned_email!==user.email)return out({error:'Commande site introuvable'},404);
-  if(b.expectedWebsiteSourceAt!==undefined&&b.expectedWebsiteSourceAt!==siteOrder.source_updated_at)return out({error:'La commande a changé sur YouCan. Vérifiez-la de nouveau.'},409);
+  if(b.expectedWebsiteSourceAt!==undefined&&b.expectedWebsiteSourceAt!==siteOrder.source_updated_at)return out({error:'La commande du site a changé. Vérifiez-la de nouveau.'},409);
   if(siteOrder.deleted_at)return out({error:"Cette commande est dans la corbeille."},409);
   if(siteOrder.duplicate_of)return phoneConflict();
   if(siteOrder.review_status!==reviewStatus||auto&&siteOrder.prepared_payload)return out({error:'Confirmez la commande Website avant l’envoi à Atlas.'},409);

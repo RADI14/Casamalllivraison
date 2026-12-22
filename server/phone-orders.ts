@@ -1,4 +1,5 @@
 import type {DatabaseSync} from 'node:sqlite';
+import {websiteStoreIds} from './website-stores.ts';
 import {duplicatePhone} from '../app/duplicate-order-rules.ts';
 const decode=(raw:unknown)=>{try{return JSON.parse(String(raw))}catch{return {}}};
 export const phones=(p:any)=>[...new Set([duplicatePhone(p.phone),duplicatePhone(p.phone2)].filter(p=>/^0[67]\d{8}$/.test(p)))];
@@ -38,7 +39,7 @@ export function activePhoneOrder(db:DatabaseSync,p:any,excludeWebsiteId?:string,
  if(!phones(p).length||!products(p).size)return null;
  const parcel=activeParcels(db).find(o=>o.id!==excludeOrderId&&matches(p,decode(o.payload)));
  if(parcel)return {kind:'order',id:String(parcel.id)};
- const pending=db.prepare("SELECT id,payload,prepared_payload FROM youcan_orders WHERE deleted_at IS NULL AND local_order_id IS NULL AND duplicate_of IS NULL AND store_id=? ORDER BY received_at,id").all(process.env.YOUCAN_STORE_ID??'');
+ const pending=db.prepare("SELECT id,payload,prepared_payload FROM youcan_orders WHERE deleted_at IS NULL AND local_order_id IS NULL AND duplicate_of IS NULL AND store_id IN (?,?) ORDER BY received_at,id").all(...websiteStoreIds());
  const row=pending.find(o=>o.id!==excludeWebsiteId&&!decode(o.payload).blocked&&matches(p,websiteIdentity(o)));
  return row?{kind:'website',id:String(row.id)}:null;
 }
@@ -49,7 +50,9 @@ export function reconcileWebsiteDuplicates(db:DatabaseSync,store:string){
  db.exec('BEGIN IMMEDIATE');
  try{
   const parcels=activeParcels(db);
-  const rows=db.prepare('SELECT id,payload,prepared_payload,review_status,local_order_id,duplicate_of FROM youcan_orders WHERE store_id=? AND deleted_at IS NULL ORDER BY received_at,id').all(store);
+  const scope=websiteStoreIds();
+  const stores=scope.includes(store)?scope:[store,store];
+  const rows=db.prepare('SELECT id,payload,prepared_payload,review_status,local_order_id,duplicate_of FROM youcan_orders WHERE store_id IN (?,?) AND deleted_at IS NULL ORDER BY received_at,id').all(...stores);
   const eligible=(row:any)=>!row.local_order_id&&!decode(row.payload).blocked;
   const seen=parcels.map(o=>({key:'order:'+o.id,p:decode(o.payload)}));
   const original=new Map([...seen,...rows.filter(eligible).map(r=>({key:'website:'+r.id,p:websiteIdentity(r)}))].map(o=>[o.key,o.p]));
