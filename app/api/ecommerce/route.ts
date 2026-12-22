@@ -9,7 +9,7 @@ export async function GET(){
  const pages=(sql.prepare('SELECT * FROM ecommerce_pages ORDER BY updated_at DESC').all() as PageRow[]).map(r=>{
   const counts=sql.prepare(`SELECT COUNT(*) AS orders, COALESCE(SUM(e.price),0) AS revenue,
    COALESCE(SUM(CASE WHEN y.review_status='confirmed' THEN 1 ELSE 0 END),0) AS confirmed,
-   COALESCE(SUM(CASE WHEN lower(o.atlas_state_name) IN ('livré','livrée','livre','livree','delivered') THEN 1 ELSE 0 END),0) AS delivered
+   COALESCE(SUM(CASE WHEN o.atlas_state=17 AND o.tracking IS NOT NULL AND o.status<>'cancelled' THEN 1 ELSE 0 END),0) AS delivered
    FROM ecommerce_orders e LEFT JOIN youcan_orders y ON y.id=e.order_id LEFT JOIN orders o ON o.id=y.local_order_id WHERE e.page_id=? AND y.deleted_at IS NULL`).get(r.id);
   const events=sql.prepare(`SELECT
    COALESCE(SUM(CASE WHEN v.sent_at IS NOT NULL THEN 1 ELSE 0 END),0) AS eventSent,
