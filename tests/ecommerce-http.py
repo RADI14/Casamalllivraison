@@ -10,7 +10,7 @@ with tempfile.TemporaryDirectory() as tmp:
  if(u.endsWith('/cities'))return Response.json({success:true,data:[{id:'c',name:'Kenitra'}]});
  if(u.endsWith('/stocks'))return Response.json({success:true,data:[{stockId:'s',sku:'SKU1',name:'Test product',available:10}]});
  if(u.endsWith('/stores'))return Response.json({success:true,data:[{id:'store',name:'Casamall'}]});
- if(u.endsWith('/colis')&&opt.method==='POST'){const b=JSON.parse(opt.body);if(b.price!==199||b.quantity!==2||b.phone!=='0612345678')return Response.json({success:false,message:'Invalid simulated parcel'},{status:400});return Response.json({success:true,data:{code:'TEST-NATIVE',cfees:30}});}
+ if(u.endsWith('/colis')&&opt.method==='POST'){const b=JSON.parse(opt.body);if(b.price!==199||b.quantity!==2||!['0612345678','0623456789'].includes(b.phone))return Response.json({success:false,message:'Invalid simulated parcel'},{status:400});return Response.json({success:true,data:{code:b.phone==='0612345678'?'TEST-NATIVE':'TEST-AUTO',cfees:30}});}
  return Response.json({success:true,data:[]});}
  if(u.startsWith('https://graph.facebook.com/'))return Response.json({events_received:1});
  if(u.startsWith('https://business-api.tiktok.com/'))return Response.json({code:0});
@@ -48,6 +48,7 @@ with tempfile.TemporaryDirectory() as tmp:
   assert req('/api/ecommerce/checkout',{**order,'cityId':'fake'})[0]==400
   status,_,created=req('/api/ecommerce/checkout',order);assert status==201,created
   assert created['price']==199
+  assert req('/api/ecommerce/catalog?shop=casamall&slug=test')[2]['available']==8
   assert req('/api/ecommerce/checkout',order)[0]==200
   assert req('/api/ecommerce/checkout',{**order,'requestId':str(uuid.uuid4())})[0]==409
   assert sql.execute('SELECT count(*) FROM ecommerce_events').fetchone()[0]==0
@@ -67,9 +68,18 @@ with tempfile.TemporaryDirectory() as tmp:
   status,_,created2=req('/api/ecommerce/checkout',order2);assert status==201,created2
   assert sql.execute('SELECT count(*) FROM ecommerce_events').fetchone()[0]==2
   assert all('0712345678' not in row[0] for row in sql.execute('SELECT payload FROM ecommerce_events'))
+  status,_,auto=req('/api/ecommerce',{'action':'publish','id':pageid,'config':{**config,'autoDispatch':True}},owner);assert status==200,auto
+  version=hashlib.sha256(sql.execute('SELECT published FROM ecommerce_pages WHERE id=?',(pageid,)).fetchone()[0].encode()).hexdigest()
+  order3={**order,'requestId':str(uuid.uuid4()),'phone':'0623456789','version':version}
+  status,_,created3=req('/api/ecommerce/checkout',order3);assert status==201,created3
+  for _ in range(70):
+   _,_,orders=req('/api/orders',cookie=owner)
+   if any(o['tracking']=='TEST-AUTO' for o in orders['orders']):break
+   time.sleep(.3)
+  else:raise AssertionError(orders)
   assert req('/api/ecommerce',{'action':'unpublish','id':pageid},owner)[0]==200
   assert req('/shop/casamall/test')[0]==404
-  assert sql.execute('SELECT count(*) FROM ecommerce_orders').fetchone()[0]==2
+  assert sql.execute('SELECT count(*) FROM ecommerce_orders').fetchone()[0]==3
   sql.close()
   print('PASS: draft/publish, public checkout, exact COD amount, validation, idempotency, existing Website inbox and simulated Atlas dispatch, consent, unpublish.')
  finally:
