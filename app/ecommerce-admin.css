@@ -1,0 +1,23 @@
+.ec-admin{display:grid;gap:18px;--ec-border:var(--line,#dce4e4);--ec-muted:#7a8796}
+.ec-admin-intro{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.ec-admin-intro h2{font-size:21px;margin:8px 0 3px}.ec-admin-intro p{margin:0;font-size:13px;opacity:.75}
+.ec-admin button,.ec-admin .ec-view{display:inline-flex;align-items:center;gap:7px;justify-content:center;min-height:36px}
+.ec-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.ec-stats>div,.ec-panel,.ec-pagecard,.ec-previewpane,.ec-empty{border:1px solid var(--ec-border);border-radius:12px;background:var(--card,#fff);overflow:hidden}
+.ec-stats>div{padding:17px;display:grid;gap:8px}.ec-stats small{font-size:12px;opacity:.75}.ec-stats strong{font-size:24px}
+.ec-pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}.ec-pagecard{display:grid;grid-template-rows:135px 1fr}
+.ec-thumb{display:grid;place-items:center;overflow:hidden;background:#e9efeb;color:#537266}.ec-thumb img{width:100%;height:100%;object-fit:cover}
+.ec-cardbody{padding:14px;display:grid;gap:7px}.ec-cardbody h3{margin:0;font-size:17px}.ec-cardbody p,.ec-cardbody small{margin:0;opacity:.75;font-size:12px}
+.ec-pagecard-title,.ec-cardactions{display:flex;justify-content:space-between;align-items:center;gap:8px}.ec-boutique,.ec-pub{font-size:11px;display:inline-flex;align-items:center;gap:4px}.ec-pub{border:1px solid #aab4bf;border-radius:20px;padding:4px 8px}.ec-pub.live{color:#167345;background:#e1f2e7;border-color:#badeca}.ec-cardactions{margin-top:8px}.ec-cardactions a{display:flex;gap:4px;align-items:center}
+.ec-empty{padding:48px 20px;text-align:center;display:grid;gap:15px;justify-items:center}.ec-empty h3,.ec-empty p{margin:0}.ec-empty p{font-size:13px;opacity:.75}
+.ec-edit-grid{display:grid;grid-template-columns:minmax(340px,1fr) minmax(290px,420px);gap:18px;align-items:start}.ec-editpane{display:grid;gap:12px}.ec-tabbar,.ec-actions{display:flex;gap:7px;flex-wrap:wrap}.ec-tabbar .selected{background:#146c43;color:white}
+.ec-panel{padding:16px;display:grid;gap:13px}.ec-panel h3{font-size:16px;margin:0}.ec-panel p,.ec-panel small{font-size:12px;margin:0;line-height:1.5;opacity:.8}
+.ec-panel label{display:grid;gap:6px;font-size:12px;font-weight:600}.ec-panel input:not([type=checkbox]),.ec-panel select,.ec-panel textarea{width:100%;padding:9px;border:1px solid var(--ec-border);border-radius:7px;font:inherit;background:var(--background,#fff);color:inherit;min-width:0}
+.ec-panel input[type=color]{padding:2px;height:36px;width:72px}.ec-panel label.ec-check{display:flex;align-items:center;gap:8px;line-height:1.4}.ec-panel .ec-check input{width:17px;height:17px}
+.ec-offers-edit{display:grid;gap:6px}.ec-offer-edit{display:grid;grid-template-columns:60px 85px minmax(0,1fr) 32px;align-items:end;gap:6px}.ec-offer-edit button{padding:5px}
+.ec-addblock{display:flex;gap:6px;flex-wrap:wrap}.ec-block{display:grid;gap:10px;border:1px solid var(--ec-border);padding:12px;border-radius:9px}.ec-blocktop{display:flex;gap:8px;align-items:center}.ec-blocktop b{flex:1;font-size:13px}.ec-blocktop>div{display:flex;gap:3px}.ec-blocktop button{min-height:28px;padding:5px}.ec-block-image{max-height:135px;width:100%;object-fit:contain;border-radius:5px;background:#e8ece8}
+.ec-upload{display:flex!important;align-items:center;gap:8px!important}.ec-upload input{max-width:235px}.ec-previewpane{position:sticky;top:20px;padding:12px;max-height:calc(100vh - 100px);overflow:auto}.ec-previewtitle{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:600;margin-bottom:12px}.ec-previewtitle small{font-weight:400;opacity:.65}.ec-phone{max-width:360px;margin:auto;border:7px solid #263238;border-radius:24px;overflow:hidden;background:white}.ec-phone .ec-preview{max-height:650px;overflow:auto}.ec-phone .ec-preview .ec-checkout{padding:18px 12px}.ec-phone .ec-preview h1{font-size:23px}.ec-notice{padding:10px;border-radius:7px;background:#e4f4e9;color:#166534}
+@media(max-width:950px){.ec-edit-grid{grid-template-columns:minmax(0,1fr)}.ec-previewpane{position:static;max-height:none}.ec-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.ec-panel{padding:11px}.ec-offer-edit{grid-template-columns:60px 80px minmax(0,1fr) 27px}.ec-stats strong{font-size:19px}.ec-actions{width:100%}}
+
+.ec-grip{display:flex;cursor:grab;opacity:.6}.ec-grip:active{cursor:grabbing}

@@ -76,7 +76,7 @@ export function startAtlasDuplicateIndexWorker(){
   console.info('[atlas-duplicate-index] Ready:',snapshot.rows.size,'parcels, scan ms',Date.now()-snapshot.at);
   const {getSqlite}=await import('./sqlite');
   const db=getSqlite().connection,store=process.env.YOUCAN_STORE_ID??'';
-  for(const row of db.prepare("SELECT id,payload FROM youcan_orders WHERE store_id=? AND hydrated=1 AND deleted_at IS NULL AND duplicate_of IS NULL AND local_order_id IS NULL").all(store)){
+  for(const row of db.prepare("SELECT id,payload FROM youcan_orders WHERE store_id IN (?,'fastlivraison-native') AND hydrated=1 AND deleted_at IS NULL AND duplicate_of IS NULL AND local_order_id IS NULL").all(store)){
    const candidate=JSON.parse(String(row.payload)),code=atlasDuplicateIndex.cachedMatch(key,candidate);
    if(!code)continue;
    const r=await atlasFetch(base+'/'+encodeURIComponent(code),{headers:{'x-api-key':key},cache:'no-store',signal:AbortSignal.timeout(15000)});
