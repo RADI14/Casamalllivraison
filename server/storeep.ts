@@ -18,7 +18,7 @@ const sku='QTAAAALBSLAW';
 // may report one bundle instead; the three known, fixed Kitchenstore offers
 // are repaired only when quantity is one, never multiplied a second time.
 export function storeepLine(item:any){
- const variant=Array.isArray(item.product_variants)?item.product_variants.map((v:any)=>txt(v?.value,100)).filter(Boolean).join(' / '):'';
+ const variant:string=Array.isArray(item.product_variants)?item.product_variants.map((v:any)=>txt(v?.value,100)).filter(Boolean).join(' / '):'';
  const code=txt(item.product_sku,100);
  const quantity=Number(item.product_quantity);
  if(!Number.isSafeInteger(quantity)||quantity<1||quantity>1000)throw Error('invalid quantity');
