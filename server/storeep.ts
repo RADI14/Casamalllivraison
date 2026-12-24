@@ -37,7 +37,9 @@ export function parseStoreep(raw:Buffer){
  if(!body||typeof body!=='object'||Array.isArray(body))throw Error('invalid order body');
  if(body.type&&body.type!=='order-created')return null;
  if(body.store_id&&String(body.store_id)!==STOREEP_STORE.slice('storeep:'.length))throw Error('store mismatch');
- const o=body.data&&typeof body.data==='object'?body.data:body;
+ // Dashboard webhooks use event_data; app webhooks use data.
+ const record=(v:unknown)=>v!==null&&typeof v==='object'&&!Array.isArray(v);
+ const o=record(body.event_data)?body.event_data:record(body.data)?body.data:body;
  if(flag(o.order_is_test)||flag(o.order_is_abandoned)||o.order_status==='abandoned')return null;
  const id=txt(o.order_id,100),ref=txt(o.order_number,100)||id;
  if(!id||!ref||!Array.isArray(o.order_items)||!o.order_items.length||o.order_items.length>50)throw Error('missing order data');

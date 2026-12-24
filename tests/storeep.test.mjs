@@ -15,3 +15,11 @@ test('all offers preserve physical units, SKU, exact COD, phone, legacy ID and i
  assert.equal(parseStoreep(raw({...fixture(),order_is_test:true})),null);
  assert.equal(parseStoreep(raw({type:'order-created',store_id:STOREEP_STORE.split(':')[1],data:fixture()})).ref,'12');});
 test('retry is idempotent and same phone+product deduplicates across providers',()=>{process.env.YOUCAN_STORE_ID='youcan-test';const db=new DatabaseSync(':memory:');for(const f of ['0027_youcan.sql','0028_youcan_workflow.sql','0029_youcan_phone_duplicates.sql','0031_youcan_order_trash.sql'])db.exec(readFileSync(new URL('../drizzle/'+f,import.meta.url),'utf8'));db.exec('CREATE TABLE orders(id TEXT PRIMARY KEY,payload TEXT,status TEXT,atlas_state INTEGER,atlas_state_name TEXT)');const parsed=parseStoreep(raw(fixture()));receiveStoreep(db,parsed,'2026-12-22T00:01:00Z');receiveStoreep(db,parsed,'2026-12-22T00:01:01Z');assert.equal(db.prepare('SELECT count(*) AS n FROM youcan_orders').get().n,1);assert.equal(activePhoneOrder(db,parsed.payload).kind,'website');db.prepare('INSERT INTO youcan_orders(id,store_id,remote_id,reference,payload,source_updated_at,received_at) VALUES(?,?,?,?,?,?,?)').run('old','youcan-test','2','2',JSON.stringify(parsed.payload),'2026-12-22T00:00:00Z','2026-12-22T00:00:00Z');assert.equal(reconcileWebsiteDuplicates(db,STOREEP_STORE),1);assert.equal(db.prepare('SELECT duplicate_of FROM youcan_orders WHERE store_id=?').get(STOREEP_STORE).duplicate_of,'website:old');db.close()});
+
+test('dashboard event_data webhook preserves legacy IDs and safely ignores preview orders',()=>{
+ const envelope={event_time:1797955200,event_source:'store',event_type:'order-created',store_name:'Kitchenstore',event_data:{...fixture(2,'جوج قطّاعات',149),order_is_test:false}};
+ const parsed=parseStoreep(Buffer.from(JSON.stringify(envelope).replace('"393815967693544592"','393815967693544592')));
+ assert.equal(parsed.id,'393815967693544592');assert.equal(parsed.ref,'12');assert.equal(parsed.payload.lines[0].quantity,2);assert.equal(parsed.payload.lines[0].sku,'QTAAAALBSLAW');assert.equal(parsed.payload.price,149);
+ assert.equal(parseStoreep(raw({...envelope,event_data:{...envelope.event_data,order_is_test:true}})),null);
+ assert.equal(parseStoreep(raw({...envelope,event_data:{...envelope.event_data,order_status:'abandoned'}})),null);
+});
