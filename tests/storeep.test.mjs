@@ -23,3 +23,9 @@ test('dashboard event_data webhook preserves legacy IDs and safely ignores previ
  assert.equal(parseStoreep(raw({...envelope,event_data:{...envelope.event_data,order_is_test:true}})),null);
  assert.equal(parseStoreep(raw({...envelope,event_data:{...envelope.event_data,order_status:'abandoned'}})),null);
 });
+
+test('new products remain importable even before assigning a warehouse SKU',()=>{
+ const order={...fixture(),order_items:[{product_id:'394508148494307967',product_name:'قطّاعة الخضر الكهربائية المحمولة',product_quantity:1,product_sku:null,product_variants:[]}],order_total:149,order_cod_amount:149};
+ const parsed=parseStoreep(raw({event_data:order}));
+ assert.equal(parsed.payload.lines[0].sku,'');assert.equal(parsed.payload.lines[0].name,order.order_items[0].product_name);assert.equal(parsed.payload.price,149);
+});
