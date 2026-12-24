@@ -8,3 +8,8 @@ export function filterCommissionList(rows:any[],filters:{payment:string;from:str
  const q=filters.query.trim().toLowerCase();
  return rows.filter(o=>{const day=moroccoDay(o.createdAt);return (filters.payment==='all'||(filters.payment==='outstanding'?o.commissionDueCents>0:o.commissionPaymentStatus===filters.payment))&&(!filters.from||day>=filters.from)&&(!filters.to||day<=filters.to)&&(!q||[o.tracking,o.payload?.fullname,o.createdBy].join(' ').toLowerCase().includes(q))});
 }
+
+// Display scope only: never change earned commission or recorded payments.
+export function visibleCommissionMembers<T extends {active?:unknown}>(members:T[],includeSuspended=false):T[]{
+ return includeSuspended?members:members.filter(m=>m.active===true||m.active===1);
+}
