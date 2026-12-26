@@ -11,7 +11,7 @@ import {canAccessOrder} from '../app/rules';
 import {orderEditChanges} from '../app/order-edit-rules';
 import {atlasOrderSnapshot} from '../app/atlas-order-sync';
 import {atlasError} from '../app/atlas-request';
-import {activePhoneOrder,phones,products as productKeys} from './phone-orders';
+import {activePhoneOrder,websitePendingConflict,phones,products as productKeys} from './phone-orders';
 import {atlasDuplicateIndex} from './atlas-duplicate-index';
 import {definiteAtlasRejection} from './atlas-send-guard';
 const out=(data:any,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
@@ -48,11 +48,12 @@ export async function editAtlasOrder(body:any,user:any){
   const priorPhones=new Set(phones(current)),priorProducts=productKeys(current);
   const changedIdentity=phones(target).some(phone=>!priorPhones.has(phone))||[...productKeys(target)].some(product=>!priorProducts.has(product));
   if(changedIdentity){
-   const duplicate=()=>out({error:'Ce numéro a déjà une commande en cours pour le même produit.',code:'active_phone_order'},409);
-   if(activePhoneOrder(sqlite,target,o.id,o.id)||await atlasDuplicateIndex.check(key,target,o.id,o.tracking))return duplicate();
+   const duplicate=(kind?:string)=>out(kind==='website_pending'?websitePendingConflict:{error:'Ce numéro a déjà une commande en cours pour le même produit.',code:'active_phone_order'},409);
+   const conflict=activePhoneOrder(sqlite,target,o.id,o.id);if(conflict)return duplicate(conflict.kind);
+   if(await atlasDuplicateIndex.check(key,target,o.id,o.tracking))return duplicate();
    sqlite.exec('BEGIN IMMEDIATE');
    try{
-    if(activePhoneOrder(sqlite,target,o.id,o.id)){sqlite.exec('ROLLBACK');return duplicate();}
+    const conflict=activePhoneOrder(sqlite,target,o.id,o.id);if(conflict){sqlite.exec('ROLLBACK');return duplicate(conflict.kind);}
     sqlite.prepare('INSERT INTO order_duplicate_edit_reservations(order_id,payload,token) VALUES(?,?,?) ON CONFLICT(order_id) DO UPDATE SET payload=excluded.payload,token=excluded.token').run(o.id,JSON.stringify(target),token);
     sqlite.exec('COMMIT');reserved=true;
    }catch(e){sqlite.exec('ROLLBACK');throw e}

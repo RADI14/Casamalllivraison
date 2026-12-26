@@ -21,18 +21,24 @@ function activeParcels(db:DatabaseSync){
 // Compare product identities independently of quantity/offer and phone formatting.
 const norm=(v:unknown)=>typeof v==='string'?v.normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' '):'';
 const nameNorm=(v:unknown)=>norm(v).normalize('NFD').replace(/\p{M}|[\u0640\u200b-\u200f\u202a-\u202e\ufeff]/gu,'').normalize('NFC');
+// Quantity offers may arrive in any product name, including website lines.
+// Keep the original key too, and strip only explicit multiplier suffixes.
+function baseOfferName(value:string){
+ return value.replace(/(?:\s+x\s*[0-9٠-٩۰-۹]+|\s*×\s*[0-9٠-٩۰-۹]+|\s*\(\s*[x×]\s*[0-9٠-٩۰-۹]+\s*\))$/u,'').trim();
+}
+export const websitePendingConflict={error:'Une commande Website existe pour ce numéro. Produit en cours de vérification : réessayez après l’importation.',code:'website_product_pending'};
 function parcelIdentity(row:any){
  const p=decode(row.payload);
  return row.source_payload?{...p,duplicateAliases:[decode(row.source_payload)]}:p;
 }
 export function products(p:any):Set<string>{
  const keys=new Set<string>();
- const add=(kind:string,v:unknown)=>{const value=kind==='name'?nameNorm(v):norm(v);if(value)keys.add(kind+':'+value)};
+ const add=(kind:string,v:unknown)=>{const value=kind==='name'?nameNorm(v):norm(v);if(value){keys.add(kind+':'+value);if(kind==='name'){const base=baseOfferName(value);if(base)keys.add('name:'+base)}}};
  if(Array.isArray(p.lines))for(const line of p.lines){add('sku',line?.sku);add('name',line?.name);add('productId',line?.productId)}
  const items=p.stockItems??p.items;
  if(Array.isArray(items))for(const item of items){add('stock',item?.stockId);add('sku',item?.sku);add('name',item?.name)}
  add('stock',p.atlasStockId);add('sku',p.atlasSku);add('sku',p.sku);add('stock',p.stockId);
- if(!(Array.isArray(p.lines)&&p.lines.length)&&typeof p.product==='string')for(const name of p.product.split(/\s+\+\s+/))add('name',name.replace(/\s+[×x]\s*\d+$/i,''));
+ if(!(Array.isArray(p.lines)&&p.lines.length)&&typeof p.product==='string')for(const name of p.product.split(/\s+\+\s+/))add('name',name);
  // The website source is retained after conversion even if the warehouse
  // title/SKU differs. Compare its product identity, not its obsolete phone.
  if(Array.isArray(p.duplicateAliases))for(const alias of p.duplicateAliases){
@@ -49,6 +55,17 @@ export function websiteIdentity(row:any){
 }
 function overlap(a:Set<string>,b:Set<string>){return [...a].some(v=>b.has(v))}
 export function matches(a:any,b:any){return overlap(new Set(phones(a)),new Set(phones(b)))&&overlap(products(a),products(b))}
+// A source-only product ID is not comparable to a warehouse selection.
+// A partial import cannot establish that another product is different.
+function unresolvedWebsiteProduct(row:any){
+ if(!row.hydrated)return true;
+ const p=decode(row.prepared_payload??row.payload);
+ const comparable=(v:any)=>[...products(v)].some(key=>!key.startsWith('productId:'));
+ if(Array.isArray(p.lines)&&p.lines.length)return p.lines.some((line:any)=>!comparable({lines:[line]}));
+ const items=p.stockItems??p.items;
+ if(Array.isArray(items)&&items.length)return items.some((item:any)=>!comparable({stockItems:[item]}));
+ return !comparable(p);
+}
 export function activePhoneOrder(db:DatabaseSync,p:any,excludeWebsiteId?:string,excludeOrderId?:string){
  if(!phones(p).length||!products(p).size)return null;
  const parcel=activeParcels(db).find(o=>o.id!==excludeOrderId&&matches(p,parcelIdentity(o)));
@@ -59,9 +76,15 @@ export function activePhoneOrder(db:DatabaseSync,p:any,excludeWebsiteId?:string,
   const edit=db.prepare('SELECT order_id,payload FROM order_duplicate_edit_reservations').all().find(o=>o.order_id!==excludeOrderId&&matches(p,decode(o.payload)));
   if(edit)return {kind:'order',id:String(edit.order_id)};
  }
- const pending=db.prepare("SELECT id,payload,prepared_payload FROM youcan_orders WHERE deleted_at IS NULL AND local_order_id IS NULL AND duplicate_of IS NULL AND store_id IN (?,?) ORDER BY received_at,id").all(...websiteStoreIds());
- const row=pending.find(o=>o.id!==excludeWebsiteId&&!decode(o.payload).blocked&&matches(p,websiteIdentity(o)));
- return row?{kind:'website',id:String(row.id)}:null;
+ const pending=db.prepare("SELECT id,payload,prepared_payload,hydrated,review_status FROM youcan_orders WHERE deleted_at IS NULL AND local_order_id IS NULL AND duplicate_of IS NULL AND store_id IN (?,?) ORDER BY received_at,id").all(...websiteStoreIds());
+ const eligible=pending.filter(o=>o.id!==excludeWebsiteId&&!decode(o.payload).blocked);
+ const row=eligible.find(o=>matches(p,websiteIdentity(o)));
+ if(row)return {kind:'website',id:String(row.id)};
+ const phoneSet=new Set(phones(p));
+ const unresolved=eligible.find(o=>o.review_status!=='cancelled'&&unresolvedWebsiteProduct(o)&&[...phones(websiteIdentity(o)),...phones(decode(o.payload))].some(phone=>phoneSet.has(phone)));
+ // This is a temporary hold, not a confirmed duplicate; never suppress it
+ // in reconcileWebsiteDuplicates. Once hydrated, distinct products can pass.
+ return unresolved?{kind:'website_pending',id:String(unresolved.id)}:null;
 }
 // Recover previously suppressed orders only when their original blocker is
 // identifiable and the products are demonstrably different. Never reopen

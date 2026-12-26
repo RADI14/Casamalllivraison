@@ -10,7 +10,7 @@ export function reserveAtlasSend(db:DatabaseSync,id:string,p:any,now:string){
  db.exec('BEGIN IMMEDIATE');
  try{
   if(db.prepare('SELECT 1 FROM atlas_send_attempts WHERE order_id=?').get(id)){db.exec('ROLLBACK');return 'uncertain';}
-  if(activePhoneOrder(db,p,id,id)){db.exec('ROLLBACK');return 'duplicate';}
+  const conflict=activePhoneOrder(db,p,id,id);if(conflict){db.exec('ROLLBACK');return conflict.kind==='website_pending'?'website_pending':'duplicate';}
   const lock=db.prepare("UPDATE orders SET status='sending',error=NULL,updated_at=? WHERE id=? AND status IN ('draft','error') AND tracking IS NULL").run(now,id);
   if(!lock.changes){db.exec('ROLLBACK');return 'busy';}
   db.prepare('INSERT INTO atlas_send_attempts(order_id,attempted_at) VALUES(?,?)').run(id,now);

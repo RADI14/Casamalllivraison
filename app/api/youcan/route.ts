@@ -1,6 +1,6 @@
 import {assignWebsiteOrders} from '../../../server/website-assignment';
 import {localOrderPhones} from '../../morocco-phone';
-import {activePhoneOrder,reconcileWebsiteDuplicates} from '../../../server/phone-orders';
+import {activePhoneOrder,reconcileWebsiteDuplicates,websiteIdentity,websitePendingConflict} from '../../../server/phone-orders';
 import {ensureDispatchQueue,enqueueWebsiteDispatch,kickWebsiteDispatch} from '../../../server/website-dispatch-queue';
 import {validWebsiteStatus} from '../../youcan-workflow';
 import {getActor} from '../../access';
@@ -10,6 +10,7 @@ import {storeId,secret,hydrateYoucan,activateYoucan,connection} from '../../../s
 import {STOREEP_STORE,websiteStoreIds,websiteSource} from '../../../server/website-stores';
 const syncWebsiteInbox=(db:ReturnType<typeof getSqlite>['connection'])=>{reconcileWebsiteDuplicates(db,storeId());for(const store of websiteStoreIds())assignWebsiteOrders(db,store)};
 const out=(b:any,status=200)=>Response.json(b,{status,headers:{'Cache-Control':'private, no-store'}});
+const duplicate=(kind:string)=>out(kind==='website_pending'?websitePendingConflict:{error:'Commande en double : ce numéro a déjà une commande en cours pour le même produit.',code:'active_phone_order'},409);
 export async function GET(req:Request){const actor=await getActor();if(!actor)return out({error:'Connexion requise'},401);if(actor.role==='agent'&&actor.workChannel!=='website')return out({error:'Accès Website non autorisé'},403);const trash=new URL(req.url).searchParams.get('view')==='trash';if(trash&&actor.role!=='admin')return out({error:'Accès administrateur requis'},403);const db=getSqlite().connection;syncWebsiteInbox(db);
  ensureDispatchQueue(db);
  const rows=db.prepare("SELECT y.*,o.tracking,CASE WHEN q.state IN ('queued','running') THEN 'sending' ELSE o.status END AS order_status,q.state AS dispatch_state,q.error AS dispatch_error FROM youcan_orders y LEFT JOIN orders o ON o.id=y.local_order_id LEFT JOIN website_dispatch_queue q ON q.id=y.id"+ ' WHERE y.store_id IN (?,?) AND y.duplicate_of IS NULL AND y.deleted_at IS '+(trash?'NOT NULL':'NULL')+(actor.role==='admin'?'':' AND y.assigned_email=?')+' ORDER BY y.received_at DESC LIMIT 500').all(...(actor.role==='admin'?[...websiteStoreIds()]:[...websiteStoreIds(),actor.email]));
@@ -67,6 +68,7 @@ export async function POST(req:Request){const actor=await getActor();if(!actor)r
   if(row.local_order_id)return out({error:'Ce colis est déjà préparé pour Atlas.'},409);
   const source=JSON.parse(String(row.payload));
   if(b.status==='confirmed'&&(!row.hydrated||source.blocked||source.currency!=='MAD'))return out({error:'Vérifiez les informations et la devise avant confirmation.'},409);
+  if(b.status==='confirmed'){const conflict=activePhoneOrder(db,websiteIdentity(row),String(row.id));if(conflict)return duplicate(conflict.kind);}
   const result=db.prepare('UPDATE youcan_orders SET review_status=?,review_updated_at=? WHERE id=? AND local_order_id IS NULL AND deleted_at IS NULL').run(b.status,new Date().toISOString(),row.id);
   return result.changes?out({ok:true}):out({error:'Commande modifiée. Actualisez la liste.'},409);
  }
@@ -76,6 +78,7 @@ export async function POST(req:Request){const actor=await getActor();if(!actor)r
   if(!b.payload||typeof b.payload!=='object'||JSON.stringify(b.payload).length>16000)return out({error:'Informations invalides'},400);
   const allowed=['fullname','phone','phone2','address','cityId','cityName','storeId','product','quantity','price','note','openpackage','change','allowtry','fulfillmentMode','atlasStockId','items'];
   const payload=Object.fromEntries(allowed.filter(k=>b.payload[k]!==undefined).map(k=>[k,b.payload[k]]));
+  const conflict=activePhoneOrder(db,websiteIdentity({...row,prepared_payload:JSON.stringify(payload)}),String(row.id));if(conflict)return duplicate(conflict.kind);
   const result=db.prepare('UPDATE youcan_orders SET prepared_payload=?,review_updated_at=? WHERE id=? AND local_order_id IS NULL AND deleted_at IS NULL').run(JSON.stringify(payload),new Date().toISOString(),row.id);
   return result.changes?out({ok:true}):out({error:'Commande modifiée. Actualisez la liste.'},409);
  }
