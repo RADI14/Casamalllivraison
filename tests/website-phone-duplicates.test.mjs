@@ -34,3 +34,21 @@ test('same YouCan product ID with changed title and offer SKU is still blocked',
  assert.equal(db.prepare("SELECT duplicate_of FROM youcan_orders WHERE id='3'").get().duplicate_of,null);
  db.close();
 });
+test('converted Website product IDs survive a different warehouse name and SKU, phones and Arabic diacritics normalize',()=>{
+ const db=setup(),phone='0612345678';
+ incoming(db,'source',phone,{lines:[{productId:'stable',name:'فرّامة الخضر',sku:'OFFER1'}]});
+ db.prepare('INSERT INTO orders VALUES(?,?,?,?,?)').run('parcel',JSON.stringify({phone:612345678,product:'Warehouse chopper',atlasSku:'WAREHOUSE'}),'sent',1,'Nouveau');
+ db.exec("UPDATE youcan_orders SET local_order_id='parcel' WHERE id='source'");
+ incoming(db,'retry','٠٦١٢٣٤٥٦٧٨',{lines:[{productId:'stable',name:'New offer',sku:'OFFER2'}]});
+ assert.equal(reconcileWebsiteDuplicates(db,'test-store'),1);
+ assert.equal(activePhoneOrder(db,{phone,product:'فرامة الخضر'}).id,'parcel');
+ assert.equal(activePhoneOrder(db,{phone,product:'Knife'}),null);
+ db.close();
+});
+test('prepared form keeps original product ID and selected warehouse stock',()=>{
+ const db=setup();incoming(db,'source','0612345678',{lines:[{productId:'stable',name:'Shop name',sku:'OFFER'}]});
+ db.prepare('UPDATE youcan_orders SET prepared_payload=? WHERE id=?').run(JSON.stringify({phone:'0612345678',product:'Warehouse name',items:[{stockId:'stock-x',quantity:2}]}),'source');
+ assert.equal(activePhoneOrder(db,{phone:'0612345678',stockItems:[{stockId:'stock-x'}]}).id,'source');
+ assert.equal(activePhoneOrder(db,{phone:'0612345678',lines:[{productId:'stable',sku:'changed'}]}).id,'source');
+ db.close();
+});

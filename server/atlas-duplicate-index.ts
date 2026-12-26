@@ -1,5 +1,8 @@
 import {atlasFetch} from '../app/atlas-http.ts';
-import {matches,phones,products} from './phone-orders.ts';
+import {matches,phones,products,websiteIdentity} from './phone-orders.ts';
+import {websiteStoreIds} from './website-stores.ts';
+import {completeAtlasSend} from './atlas-send-guard.ts';
+import {cents} from '../app/finance-rules.ts';
 import {isActiveAtlasParcel} from './atlas-duplicate-check.ts';
 
 const base='https://api.atlaslivraison.com/api/external/colis';
@@ -38,7 +41,7 @@ export function createAtlasDuplicateIndex(fetcher=atlasFetch,now=()=>Date.now(),
   })();
   s.pending=job;void job.finally(()=>{if(s.pending===job)s.pending=undefined}).catch(()=>{});return job;
  }
- async function check(key:string,candidate:any,excludeId?:string){
+ async function check(key:string,candidate:any,excludeId?:string,excludeCode?:string){
   if(!phones(candidate).length||!products(candidate).size)return null;
   const s=getState(key);
   const snapshot=s.snapshot&&now()-s.snapshot.at<=MAX_AGE?s.snapshot:await refresh(key);
@@ -51,12 +54,12 @@ export function createAtlasDuplicateIndex(fetcher=atlasFetch,now=()=>Date.now(),
    for(const p of result.rows)recent.set(p.code,p);
    if(page>=result.total||result.rows.some(p=>snapshot.rows.has(p.code)))break;
   }
-  const current=[...recent.values()].find(p=>isActiveAtlasParcel(p)&&!(excludeId&&(p.importRef===excludeId||p.reference===excludeId))&&matches(candidate,p));
+  const current=[...recent.values()].find(p=>p.code!==excludeCode&&isActiveAtlasParcel(p)&&!(excludeId&&(p.importRef===excludeId||p.reference===excludeId))&&matches(candidate,p));
   if(current)return current.code;
   // Any known matching active parcel is checked live before deciding.
   // Recheck only records that were active in the last completed scan.
   for(const p of lookup(snapshot,candidate,excludeId).filter(isActiveAtlasParcel)){
-   if(recent.has(p.code))continue;
+   if(p.code===excludeCode||recent.has(p.code))continue;
    const r=await fetcher(base+'/'+encodeURIComponent(p.code),{headers:{'x-api-key':key},cache:'no-store',signal:AbortSignal.timeout(15000)},1);
    const j=await r.json().catch(()=>null) as any;
    if(!r.ok||j?.success!==true||j.data?.code!==p.code)throw Error('Impossible de vérifier un colis Atlas existant.');
@@ -65,7 +68,19 @@ export function createAtlasDuplicateIndex(fetcher=atlasFetch,now=()=>Date.now(),
   return null;
  }
  function cachedMatch(key:string,candidate:any){const snapshot=getState(key).snapshot;if(!snapshot||now()-snapshot.at>MAX_AGE)return null;return lookup(snapshot,candidate).find(isActiveAtlasParcel)?.code??null}
- return {refresh,check,cachedMatch};
+ async function findReference(key:string,id:string){
+  // Recover an accepted POST by its immutable importRef, not by a
+  // phone/product heuristic. No match is NOT permission to POST again.
+  const snapshot=await refresh(key);
+  const refs=[...snapshot.rows.values()].filter(p=>p.importRef===id||p.reference===id);
+  if(refs.length!==1)return null;
+  const p=refs[0];
+  const r=await fetcher(base+'/'+encodeURIComponent(p.code),{headers:{'x-api-key':key},cache:'no-store',signal:AbortSignal.timeout(15000)},1);
+  const j=await r.json().catch(()=>null) as any;
+  if(!r.ok||j?.success!==true||j.data?.code!==p.code)throw Error('Impossible de vérifier un colis Atlas existant.');
+  return j.data;
+ }
+ return {refresh,check,cachedMatch,findReference};
 }
 export const atlasDuplicateIndex=createAtlasDuplicateIndex();
 export function startAtlasDuplicateIndexWorker(){
@@ -75,14 +90,26 @@ export function startAtlasDuplicateIndexWorker(){
   const snapshot=await atlasDuplicateIndex.refresh(key);
   console.info('[atlas-duplicate-index] Ready:',snapshot.rows.size,'parcels, scan ms',Date.now()-snapshot.at);
   const {getSqlite}=await import('./sqlite');
-  const db=getSqlite().connection,store=process.env.YOUCAN_STORE_ID??'';
-  for(const row of db.prepare("SELECT id,payload FROM youcan_orders WHERE store_id=? AND hydrated=1 AND deleted_at IS NULL AND duplicate_of IS NULL AND local_order_id IS NULL").all(store)){
-   const candidate=JSON.parse(String(row.payload)),code=atlasDuplicateIndex.cachedMatch(key,candidate);
+  const db=getSqlite().connection;
+  // A refresh can recover an accepted POST after a network timeout or restart.
+  // Never infer success by phone alone; the immutable reference must be unique.
+  const byRef=new Map<string,any[]>();
+  for(const parcel of snapshot.rows.values())for(const ref of new Set([parcel.importRef,parcel.reference].filter(v=>typeof v==='string'&&v))){
+   const list=byRef.get(ref)??[];list.push(parcel);byRef.set(ref,list);
+  }
+  for(const attempt of db.prepare("SELECT a.order_id,o.payload FROM atlas_send_attempts a JOIN orders o ON o.id=a.order_id WHERE o.tracking IS NULL").all()){
+   const matches=byRef.get(String(attempt.order_id));
+   if(matches?.length!==1)continue;
+   const parcel=matches[0],p=JSON.parse(String(attempt.payload)),price=cents(parcel.price);
+   completeAtlasSend(db,String(attempt.order_id),parcel.code,JSON.stringify(price===null?p:{...p,price:price/100}),cents(parcel.cfees),new Date().toISOString());
+  }
+  for(const row of db.prepare("SELECT id,payload,prepared_payload FROM youcan_orders WHERE store_id IN (?,?) AND hydrated=1 AND deleted_at IS NULL AND duplicate_of IS NULL AND local_order_id IS NULL").all(...websiteStoreIds())){
+   const candidate=websiteIdentity(row),code=atlasDuplicateIndex.cachedMatch(key,candidate);
    if(!code)continue;
    const r=await atlasFetch(base+'/'+encodeURIComponent(code),{headers:{'x-api-key':key},cache:'no-store',signal:AbortSignal.timeout(15000)});
    const response=await r.json().catch(()=>null) as any;
    if(r.ok&&response?.success===true&&response.data?.code===code&&isActiveAtlasParcel(response.data)&&matches(candidate,response.data)){
-    db.prepare("UPDATE youcan_orders SET duplicate_of=? WHERE id=? AND payload=? AND duplicate_of IS NULL AND local_order_id IS NULL AND deleted_at IS NULL").run('atlas:'+code,row.id,row.payload);
+    db.prepare("UPDATE youcan_orders SET duplicate_of=? WHERE id=? AND payload=? AND prepared_payload IS ? AND duplicate_of IS NULL AND local_order_id IS NULL AND deleted_at IS NULL").run('atlas:'+code,row.id,row.payload,row.prepared_payload);
    }
   }
  }catch{console.warn('[atlas-duplicate-index] Refresh unavailable; will retry.')}finally{setTimeout(()=>{void tick()},15000).unref()}};

@@ -1,44 +1,64 @@
 import type {DatabaseSync} from 'node:sqlite';
 import {websiteStoreIds} from './website-stores.ts';
 import {duplicatePhone} from '../app/duplicate-order-rules.ts';
-const decode=(raw:unknown)=>{try{return JSON.parse(String(raw))}catch{return {}}};
-export const phones=(p:any)=>[...new Set([duplicatePhone(p.phone),duplicatePhone(p.phone2)].filter(p=>/^0[67]\d{8}$/.test(p)))];
+export const decode=(raw:unknown)=>{try{const p=JSON.parse(String(raw));return p&&typeof p==='object'&&!Array.isArray(p)?p:{}}catch{return {}}};
+export const phones=(p:any)=>{
+ const values=(v:any)=>[duplicatePhone(v?.phone),duplicatePhone(v?.phone2)].filter(p=>/^0[67]\d{8}$/.test(p));
+ const current=values(p),all=new Set(current);
+ // A prepared form can omit the second source number. Retain it only
+ // when the two identities still share a verified phone.
+ if(Array.isArray(p?.duplicateAliases))for(const alias of p.duplicateAliases){
+  const original=values(alias);if(original.some(phone=>current.includes(phone)))for(const phone of original)all.add(phone);
+ }
+ return [...all];
+};
 function activeParcels(db:DatabaseSync){
- return db.prepare("SELECT id,payload,atlas_state_name AS state FROM orders WHERE atlas_state IS NOT 17").all().filter(o=>{
+ return db.prepare("SELECT o.id,o.payload,o.atlas_state_name AS state,y.payload AS source_payload FROM orders o LEFT JOIN youcan_orders y ON y.local_order_id=o.id WHERE o.atlas_state IS NOT 17").all().filter(o=>{
   const state=String(o.state??'').trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   return !['livre','livree','delivered'].includes(state);
  });
 }
 // Compare product identities independently of quantity/offer and phone formatting.
 const norm=(v:unknown)=>typeof v==='string'?v.normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' '):'';
+const nameNorm=(v:unknown)=>norm(v).normalize('NFD').replace(/\p{M}|[\u0640\u200b-\u200f\u202a-\u202e\ufeff]/gu,'').normalize('NFC');
+function parcelIdentity(row:any){
+ const p=decode(row.payload);
+ return row.source_payload?{...p,duplicateAliases:[decode(row.source_payload)]}:p;
+}
 export function products(p:any):Set<string>{
  const keys=new Set<string>();
- const add=(kind:string,v:unknown)=>{const value=norm(v);if(value)keys.add(kind+':'+value)};
- if(Array.isArray(p.lines)&&p.lines.length){for(const line of p.lines){add('sku',line.sku);add('name',line.name);add('productId',line.productId)}}
- else {
-  const items=p.stockItems??p.items;
-  if(Array.isArray(items))for(const item of items){add('stock',item.stockId);add('sku',item.sku);add('name',item.name)}
-  else add('stock',p.atlasStockId);
-  add('sku',p.atlasSku);add('sku',p.sku);add('stock',p.stockId);
-  if(typeof p.product==='string')for(const name of p.product.split(/\s+\+\s+/))add('name',name.replace(/\s+×\s+\d+$/,''));
+ const add=(kind:string,v:unknown)=>{const value=kind==='name'?nameNorm(v):norm(v);if(value)keys.add(kind+':'+value)};
+ if(Array.isArray(p.lines))for(const line of p.lines){add('sku',line?.sku);add('name',line?.name);add('productId',line?.productId)}
+ const items=p.stockItems??p.items;
+ if(Array.isArray(items))for(const item of items){add('stock',item?.stockId);add('sku',item?.sku);add('name',item?.name)}
+ add('stock',p.atlasStockId);add('sku',p.atlasSku);add('sku',p.sku);add('stock',p.stockId);
+ if(!(Array.isArray(p.lines)&&p.lines.length)&&typeof p.product==='string')for(const name of p.product.split(/\s+\+\s+/))add('name',name.replace(/\s+[×x]\s*\d+$/i,''));
+ // The website source is retained after conversion even if the warehouse
+ // title/SKU differs. Compare its product identity, not its obsolete phone.
+ if(Array.isArray(p.duplicateAliases))for(const alias of p.duplicateAliases){
+  if(alias&&typeof alias==='object')for(const key of products({...alias,duplicateAliases:undefined}))keys.add(key);
  }
  return keys;
 }
-function websiteIdentity(row:any){
+export function websiteIdentity(row:any){
  const source=decode(row.payload),prepared=decode(row.prepared_payload);
  if(!row.prepared_payload)return source;
- // A prepared form often carries stock IDs but no SKU; preserve matching
- // source names/SKUs when the selected product still has the same name.
- const sourceNames=products(source),preparedNames=products(prepared);
- if([...preparedNames].some(k=>k.startsWith('name:')&&sourceNames.has(k)))return {...prepared,lines:source.lines};
- return prepared;
+ // Keep both the actual selected stock and the stable incoming product
+ // identifiers; changes to the offer title/SKU must not bypass the guard.
+ return {...prepared,duplicateAliases:[source]};
 }
 function overlap(a:Set<string>,b:Set<string>){return [...a].some(v=>b.has(v))}
 export function matches(a:any,b:any){return overlap(new Set(phones(a)),new Set(phones(b)))&&overlap(products(a),products(b))}
 export function activePhoneOrder(db:DatabaseSync,p:any,excludeWebsiteId?:string,excludeOrderId?:string){
  if(!phones(p).length||!products(p).size)return null;
- const parcel=activeParcels(db).find(o=>o.id!==excludeOrderId&&matches(p,decode(o.payload)));
+ const parcel=activeParcels(db).find(o=>o.id!==excludeOrderId&&matches(p,parcelIdentity(o)));
  if(parcel)return {kind:'order',id:String(parcel.id)};
+ if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='order_duplicate_edit_reservations'").get()){
+  // An Atlas edit may already be in progress while its local order still
+  // has the old phone/product. Reserve the new identity until reconciled.
+  const edit=db.prepare('SELECT order_id,payload FROM order_duplicate_edit_reservations').all().find(o=>o.order_id!==excludeOrderId&&matches(p,decode(o.payload)));
+  if(edit)return {kind:'order',id:String(edit.order_id)};
+ }
  const pending=db.prepare("SELECT id,payload,prepared_payload FROM youcan_orders WHERE deleted_at IS NULL AND local_order_id IS NULL AND duplicate_of IS NULL AND store_id IN (?,?) ORDER BY received_at,id").all(...websiteStoreIds());
  const row=pending.find(o=>o.id!==excludeWebsiteId&&!decode(o.payload).blocked&&matches(p,websiteIdentity(o)));
  return row?{kind:'website',id:String(row.id)}:null;
@@ -54,7 +74,7 @@ export function reconcileWebsiteDuplicates(db:DatabaseSync,store:string){
   const stores=scope.includes(store)?scope:[store,store];
   const rows=db.prepare('SELECT id,payload,prepared_payload,review_status,local_order_id,duplicate_of FROM youcan_orders WHERE store_id IN (?,?) AND deleted_at IS NULL ORDER BY received_at,id').all(...stores);
   const eligible=(row:any)=>!row.local_order_id&&!decode(row.payload).blocked;
-  const seen=parcels.map(o=>({key:'order:'+o.id,p:decode(o.payload)}));
+  const seen=parcels.map(o=>({key:'order:'+o.id,p:parcelIdentity(o)}));
   const original=new Map([...seen,...rows.filter(eligible).map(r=>({key:'website:'+r.id,p:websiteIdentity(r)}))].map(o=>[o.key,o.p]));
   // Preserve the earliest matching blocker across both phone fields.
   const index=new Map<string,number>();
@@ -83,4 +103,19 @@ export function reconcileWebsiteDuplicates(db:DatabaseSync,store:string){
   }
   db.exec('COMMIT');return count;
  }catch(e){db.exec('ROLLBACK');throw e}
+}
+
+// Aggregate only; no customer details or order contents are logged.
+export function auditDuplicateOrders(db:DatabaseSync){
+ const index=new Map<string,string>(),matched=new Set<string>(),seen=new Set<string>();
+ for(const row of activeParcels(db)){
+  const id=String(row.id);if(seen.has(id))continue;seen.add(id);
+  const p=parcelIdentity(row);
+  for(const phone of phones(p))for(const product of products(p)){
+   const key=JSON.stringify([phone,product]),first=index.get(key);
+   if(first&&first!==id){matched.add(first);matched.add(id)}else index.set(key,id);
+  }
+ }
+ const repeatedTracking=db.prepare("SELECT COUNT(*) AS n FROM (SELECT tracking FROM orders WHERE tracking IS NOT NULL AND tracking<>'' GROUP BY tracking HAVING COUNT(*)>1)").get();
+ return {activeOrders:seen.size,possibleDuplicateOrders:matched.size,repeatedTrackingGroups:Number(repeatedTracking?.n??0)};
 }

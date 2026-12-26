@@ -26,3 +26,11 @@ test('new pages before known anchor are checked and incomplete history fails clo
  const bad=createAtlasDuplicateIndex(async()=>Response.json({success:true,totalPages:3,data:[]}),()=>0,()=>({}));
  await assert.rejects(bad.refresh('key'));
 });
+test('recovers immutable reference, never a mere telephone match or duplicate reference',async()=>{
+ const s={};let rows=[make('own',{...candidate,importRef:'own-id'}),make('other',{...candidate})];
+ const index=createAtlasDuplicateIndex(async url=>{const u=new URL(url);return u.pathname.endsWith('/own')?Response.json({success:true,data:rows[0]}):Response.json({success:true,totalPages:1,data:rows})},()=>0,()=>s);
+ assert.equal((await index.findReference('key','own-id')).code,'own');
+ assert.equal(await index.findReference('key','missing'),null);
+ rows.push(make('second',{importRef:'own-id'}));
+ assert.equal(await index.findReference('key','own-id'),null);
+});
